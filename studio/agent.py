@@ -11,11 +11,14 @@ from nodes.report_creation import report_creation_node
 
 # Generate visualization
 def visualization_worker(visualization_idea: VisualizationIdea, visualization_q) -> None:
+
     chart_code = chart_code_generation_node(visualization_idea)
     visualization_or_visualization_error = visualization_generation_node(
         visualization_idea=visualization_idea,
         chart_code=chart_code,
     )
+    # TODO: visualization improvement cycle
+
     visualization_q.put(visualization_or_visualization_error)
 
 
@@ -41,17 +44,18 @@ def story_worker(story_idea: StoryIdea, story_q) -> None:
 
     visualizations_or_visualization_errors: list[Visualization | VisualizationError] = []
     for _ in range(NUM_VISUALIZATIONS_IDEAS):
-        visualizations_or_visualization_errors.append(visualization_q.get())
+        visualizations_or_visualization_errors.append(visualization_q.get()) # pops stories from visualization_q using .get()
 
     for p in visualization_processes:
         p.join()
 
-    visualizations = [  # pops stories from story_q using .get()
+    visualizations = [  
         visualization_or_visualization_error
         for visualization_or_visualization_error in visualizations_or_visualization_errors
         if isinstance(visualization_or_visualization_error, Visualization)
     ]
 
+    # Curate finalized story section using visualizations
     story = story_curation_node(
         story_idea=story_idea,
         visualizations=visualizations,
@@ -86,9 +90,9 @@ def main() -> None:
     for p in story_processes:
         p.join()
 
-    # TODO: curate report
-
-    report_creation_node(stories)
+    # TODO: curate report by using LLM to select top stories and order in most logical sequence
+    winning_stories = []
+    report_creation_node(winning_stories)
 
 
 class Agent:
