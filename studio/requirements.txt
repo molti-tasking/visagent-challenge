@@ -1,3 +1,4 @@
+# Same versions as in OpenAI's code interpreter, so that if OpenAI does not have an error with these imports, most likely neither do we
 numpy==1.24.0
 pandas==1.5.3
 plotly==5.3.0
@@ -6,17 +7,7 @@ networkx==2.8.8
 scipy==1.14.1
 wordcloud==1.9.2
 
-langgraph
-langgraph-sdk
-langgraph-checkpoint-sqlite
-langsmith
-langchain-community
-langchain-core
-langchain-openai
-notebook
-tavily-python
-trustcall
-langgraph-cli[inmem]
-matplotlib
-seaborn
-reportlab
+# LangChain packages that are: compatible with the packages' versions above, recent, and tested
+langchain-core==0.3.74
+langchain-community==0.3.16
+langchain-openai==0.3.31
