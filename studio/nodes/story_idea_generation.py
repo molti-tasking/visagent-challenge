@@ -1,34 +1,36 @@
+from pydantic import BaseModel
 from langchain_core.messages import SystemMessage
 
 from helpers import get_llm
-from models import VisualizationProposals
-from states import EmptyState, IdeaGenerationOutput, IdeaGenerationOutputState
-from prompts.idea_generation import get_idea_generation_prompt
+from models import StoryIdea
+from utils import load_dataset_description_serialized
 
 
-from prompts.utils import load_dataset_description_serialized
+dataset_description_serialized = load_dataset_description_serialized(used_columns=None, columns_only=True)
 
 
-dataset_description_serialized = load_dataset_description_serialized(used_columns=None, columns_only=True) # JSON file
+class StoriesIdeasContainer(BaseModel):
+    stories_ideas: list[StoryIdea]
 
-prompt = f"""You are a data visualization planner.
+
+def story_idea_generation_node(num_stories_ideas: int) -> list[StoryIdea]:
+    print("story_idea_generation_node")
+
+    prompt = f"""You are a data analysis planner.
 You are provided with the description of a dataset in JSON format.
 In the dataset description JSON, in "data_columns", whenever there is a contradiction between description and notes, notes are correct.
-Your task is to propose 20 visalizations that a data analysis team will implement later.
-Propose visualizations that you predict to be insightful.
-Make the visalizations have variety.
+Your task is to propose {num_stories_ideas} stories that a data analysis team will explore later.
+A story is a topic that can be analyzed using one or more visualizations on the dataset.
+A story can correspond to a chapter in a data analysis report.
+Propose stories that you predict to be insightful.
+Make the stories have variety.
 Your output should be in JSON format.
-It should be a list of elements, each of which corresponds to a proposed visualization and is an object with the following properties:
-- title (string): The title of the visualization.
-- description (string): What question(s) the visualization will answer.
-- instructions (string): Instructions to the data analysis team to generate the visalization, like what type of chart to use, what will the axes be, and if there are any special considerations when preparing the data for visualization that should be kept in mind.
-- used_columns (list[string]): A list with the names of the dataset columns to be used to implement the visualization. The names are case sensitive, as found in dataset_description.json->data_columns->name.
+It should be a list of elements, each of which corresponds to a proposed story and is an object with the following properties:
+- title (string): The title of the story.
 
 Dataset description in JSON format:
 {dataset_description_serialized}"""
 
-def visualization_idea_generation_node(state: EmptyState) -> IdeaGenerationOutputState:
-    print("visualization_idea_generation_node")
-
-    # Return generated visualization ideas in specified object format
-    return get_llm(temperature=0).with_structured_output(VisualizationProposals).invoke([SystemMessage(content=prompt)])
+    stories_ideas_container = get_llm(temperature=0).with_structured_output(StoriesIdeasContainer).invoke([SystemMessage(content=prompt)])
+    assert isinstance(stories_ideas_container, StoriesIdeasContainer)
+    return stories_ideas_container.stories_ideas
