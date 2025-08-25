@@ -15,29 +15,44 @@ def get_chart_code_generation_prompt(visualization_idea: VisualizationIdea) -> s
     chart_code_imports_serialized = load_chart_code_imports_serialized()
     visualization_proposal_dict = visualization_idea.model_dump(exclude={"used_columns"})
     visualization_proposal_serialized = json.dumps(visualization_proposal_dict, ensure_ascii=False, indent=4)
-    return f"""You are a data analyst, specialized in visualizing data.
-You are provided with the description of a dataset in JSON format.
-In the dataset description JSON, in "data_columns", whenever there is a contradiction between description and notes, notes are correct.
-You are also provided with a proposed visualizations in JSON format.
-This file contains an object that corresponds to a proposed visualization with the following properties:
-- title (string): The title of the visualization.
-- description (string): What question(s) the visualization will answer.
-- used_columns (list[string]): A list with the names of the dataset columns to be used to implement the visualization. The names are case sensitive, as found in dataset_description.json->data_columns->name.
-Your task is to implement the proposed visalization using python.
-Assume the following imports have been done and do not import anything extra:
-{chart_code_imports_serialized}
-Your implementation should include a function with the following signature: def visualize(df: pd.DataFrame) -> tuple[str, go.Figure].
-You can define helper functions if you want.
-Your output should include only function(s) implementations.
-Do not assume access to any files.
-The function takes as input the dataset and outputs a visualization title and a figure.
-The code should not raise any exception.
+    return f"""You are a data visualization expert implementing charts for the IEEE VIS Publications Dataset analysis.
 
-Dataset description in JSON format:
+Your task is to implement the proposed visualization using Plotly in Python.
+
+Available imports (already done, do not re-import):
+{chart_code_imports_serialized}
+
+Requirements:
+1. Implement ONLY the function: def visualize(df: pd.DataFrame) -> tuple[str, go.Figure]
+2. The DataFrame df contains ONLY the columns listed in used_columns
+3. Handle NaN values appropriately (use dropna() or fillna() as needed)
+4. Create clear, professional visualizations with:
+   - Appropriate labels for axes
+   - Informative hover text
+   - Good color schemes (use plotly express colors when possible)
+   - Proper layout settings for readability
+5. Return a tuple of (title_string, plotly_figure)
+
+Common patterns for this dataset:
+- Group by Year for temporal analysis
+- Group by Conference for comparative analysis
+- Use CitationCount_CrossRef or AminerCitationCount for impact metrics
+- Filter PaperType to 'C' or 'J' for archival papers only
+- Handle author names carefully (semicolon-separated in AuthorNames-Deduped)
+
+Error handling:
+- Check for empty DataFrames after filtering
+- Handle cases where groupby results in empty groups
+- Ensure numeric columns are properly typed
+- Never let the function raise exceptions
+
+Dataset structure:
 {dataset_description_serialized}
 
-Proposed visualization in JSON format:
-{visualization_proposal_serialized}"""
+Visualization to implement:
+{visualization_proposal_serialized}
+
+Generate clean, efficient code that creates an insightful visualization."""
 
 
 def get_code_from_llm_response_str(llm_response_str: str) -> str:
