@@ -2,15 +2,25 @@ import os
 import sys
 import inspect
 import secrets
+import time
 import traceback
 import importlib.util
 from typing import Any, Callable, get_type_hints
+import uuid
 
 import pandas as pd
 import plotly.graph_objects as go  # type: ignore
 
 from models import VisualizationIdea, Visualization, VisualizationError
 from utils import get_project_dir_path, load_chart_code_imports_serialized
+
+# Import metrics tracking if available
+try:
+    from metrics.collector import MetricsCollector
+    from metrics.analyzers import count_data_points, detect_visualization_type
+    METRICS_ENABLED = True
+except ImportError:
+    METRICS_ENABLED = False
 
 
 def get_sandbox_dir_path() -> str:
@@ -90,6 +100,11 @@ def visualization_generation_node(
         chart_code: str,
         ) -> Visualization | VisualizationError:
     print("visualization_generation_node")
+    
+    # Start timing for metrics
+    start_time = time.time()
+    viz_id = str(uuid.uuid4())
+    
     executable_file_path = get_executable_file_path()
     chart_code_imports_serialized = load_chart_code_imports_serialized()
     chart_code = chart_code_imports_serialized + "\n\n\n" + chart_code
@@ -97,33 +112,114 @@ def visualization_generation_node(
         executable_file_path=executable_file_path,
         content=chart_code,
     )
+    
+    # Track visualization attempt
+    error_type = None
+    title = ""
+    figure = None
+    
     try:
         visualize_function = load_vizualize_function(executable_file_path)
     except Exception as e:
+        error_type = type(e).__name__
+        duration = time.time() - start_time
+        
+        # Track failed visualization
+        if METRICS_ENABLED:
+            collector = MetricsCollector()
+            collector.track_visualization(
+                viz_id=viz_id,
+                title="[Error: Function Load Failed]",
+                used_columns=visualization_idea.used_columns,
+                data_points_count=0,
+                visualization_type="error",
+                generation_duration=duration,
+                success=False,
+                error_type=error_type
+            )
+        
         return VisualizationError(
-            error_type=type(e).__name__,
+            error_type=error_type,
             error_message=str(e),
             traceback=traceback.format_exc(),
         )
+    
     if visualize_function is None:
+        error_type = "SignatureError"
+        duration = time.time() - start_time
+        
+        # Track failed visualization
+        if METRICS_ENABLED:
+            collector = MetricsCollector()
+            collector.track_visualization(
+                viz_id=viz_id,
+                title="[Error: Invalid Signature]",
+                used_columns=visualization_idea.used_columns,
+                data_points_count=0,
+                visualization_type="error",
+                generation_duration=duration,
+                success=False,
+                error_type=error_type
+            )
+        
         return VisualizationError(
             error_type="",
             error_message="Wrong function signature. The expected one was: def visualize(df: pd.DataFrame) -> tuple[str, go.Figure]",
             traceback="",
         )
+    
     dataset_file_path = get_dataset_file_path()
     df = load_dataset(
         dataset_file_path=dataset_file_path,
         used_columns=visualization_idea.used_columns,
     )
+    
     try:
         title, figure = visualize_function(df)
+        success = True
     except Exception as e:
+        error_type = type(e).__name__
+        duration = time.time() - start_time
+        
+        # Track failed visualization
+        if METRICS_ENABLED:
+            collector = MetricsCollector()
+            collector.track_visualization(
+                viz_id=viz_id,
+                title="[Error: Execution Failed]",
+                used_columns=visualization_idea.used_columns,
+                data_points_count=0,
+                visualization_type="error",
+                generation_duration=duration,
+                success=False,
+                error_type=error_type
+            )
+        
         return VisualizationError(
-            error_type=type(e).__name__,
+            error_type=error_type,
             error_message=str(e),
             traceback=traceback.format_exc(),
         )
+    
+    # Track successful visualization
+    duration = time.time() - start_time
+    
+    if METRICS_ENABLED and figure is not None:
+        collector = MetricsCollector()
+        data_points = count_data_points(figure)
+        viz_type = detect_visualization_type(figure)
+        
+        collector.track_visualization(
+            viz_id=viz_id,
+            title=title,
+            used_columns=visualization_idea.used_columns,
+            data_points_count=data_points,
+            visualization_type=viz_type,
+            generation_duration=duration,
+            success=True,
+            error_type=None
+        )
+    
     # Generate a more natural caption based on the visualization idea
     columns_text = ', '.join(visualization_idea.used_columns)
     if len(visualization_idea.used_columns) == 1:

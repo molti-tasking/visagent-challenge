@@ -48,7 +48,7 @@ Important notes about the data:
 Dataset description in JSON format:
 {dataset_description_serialized}"""
 
-    model = get_llm(temperature=0)
+    model = get_llm(node_name="visualization_idea_generation", temperature=0)
     visualizations_ideas_container = model.with_structured_output(VisualizationsIdeasContainer).invoke([SystemMessage(content=prompt)])
     assert isinstance(visualizations_ideas_container, VisualizationsIdeasContainer)
     return visualizations_ideas_container.visualizations_ideas

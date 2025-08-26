@@ -3,6 +3,13 @@ from jinja2 import Environment, FileSystemLoader
 import os
 from datetime import datetime
 
+# Import metrics tracking if available
+try:
+    from metrics.collector import MetricsCollector
+    METRICS_ENABLED = True
+except ImportError:
+    METRICS_ENABLED = False
+
 
 def setup_template_environment():
     """Setup Jinja2 template environment with proper configuration"""
@@ -14,8 +21,9 @@ def setup_template_environment():
         lstrip_blocks=True
     )
     
-    # Add custom filters if needed
+    # Add custom filters
     env.filters['dateformat'] = lambda x: x.strftime('%B %d, %Y')
+    env.filters['format_number'] = lambda x: f"{x:,}" if x else "0"
     return env
 
 
@@ -61,6 +69,12 @@ def build_html(stories: list[Story]) -> str:
             'total_visualizations': sum(len(story.parts) for story in stories) if stories else 0
         }
         
+        # Add metrics if available
+        if METRICS_ENABLED:
+            collector = MetricsCollector()
+            report = collector.get_report()
+            context['metrics'] = report['global_metrics']
+        
         # Render template
         return template.render(context)
         
@@ -78,6 +92,7 @@ def get_output_html_file_path() -> str:
 def report_creation_node(stories: list[Story]) -> None:
     print("report_creation_node")
     output_html = build_html(stories)
+    
     output_html_file_path = get_output_html_file_path()
     with open(output_html_file_path, "w", encoding="utf-8") as f:
         f.write(output_html)

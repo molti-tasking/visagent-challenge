@@ -226,6 +226,7 @@ mini-template-env
 
 studio/output*.html
 studio/output.pdf
+studio/metrics_output.json
 
 submission.zip
 submission-html.zip

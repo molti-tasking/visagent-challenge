@@ -69,4 +69,11 @@ extends "base.html" %} {% block content %} {# Report Summary Card #}
     </div>
   </div>
 </div>
-{% endif %} {% endblock content %}
+{% endif %}
+
+{# Include metrics section if metrics are available #}
+{% if metrics %}
+  {% include 'components/metrics.html' %}
+{% endif %}
+
+{% endblock content %}

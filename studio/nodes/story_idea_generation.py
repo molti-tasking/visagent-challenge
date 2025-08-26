@@ -44,6 +44,6 @@ Make the stories diverse in scope and analytical approach.
 Dataset description in JSON format:
 {dataset_description_serialized}"""
 
-    stories_ideas_container = get_llm(temperature=0).with_structured_output(StoriesIdeasContainer).invoke([SystemMessage(content=prompt)])
+    stories_ideas_container = get_llm(node_name="story_idea_generation", temperature=0).with_structured_output(StoriesIdeasContainer).invoke([SystemMessage(content=prompt)])
     assert isinstance(stories_ideas_container, StoriesIdeasContainer)
     return stories_ideas_container.stories_ideas

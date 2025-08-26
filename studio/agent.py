@@ -12,6 +12,13 @@ from nodes.story_nodes.story_curation import story_curation_node
 from nodes.report_creation import report_creation_node
 from helpers import get_llm
 
+# Import metrics tracking if available
+try:
+    from metrics.collector import MetricsCollector
+    METRICS_ENABLED = True
+except ImportError:
+    METRICS_ENABLED = False
+
 
 class StoryEvaluation(BaseModel):
     story_index: int
@@ -142,7 +149,7 @@ Then:
 
 Output your evaluation in JSON format."""
 
-    curation = get_llm(temperature=0, max_tokens=1000).with_structured_output(ReportCuration).invoke([
+    curation = get_llm(node_name="report_curation", temperature=0, max_tokens=1000).with_structured_output(ReportCuration).invoke([
         SystemMessage(content=prompt)
     ])
     
@@ -181,6 +188,11 @@ def main() -> None:
     for p in story_processes:
         p.join()
 
+    # Track metrics for story generation
+    if METRICS_ENABLED:
+        collector = MetricsCollector()
+        collector.track_global("stories_generated", len(stories))
+    
     # Curate report by selecting and ordering the best stories
     winning_stories = curate_report(stories)
     report_creation_node(winning_stories)

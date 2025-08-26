@@ -68,7 +68,7 @@ def get_code_from_llm_response_str(llm_response_str: str) -> str:
 
 def chart_code_generation_node(visualization_idea: VisualizationIdea) -> str:
     print("chart_code_generation_node")
-    model = get_llm(temperature=0)
+    model = get_llm(node_name="chart_code_generation", temperature=0)
     chart_code_message = model.invoke([
         SystemMessage(content=get_chart_code_generation_prompt(visualization_idea)),
     ])

@@ -63,7 +63,7 @@ Focus on:
 Output the narrative in JSON format."""
 
     # Get narrative from LLM
-    narrative = get_llm(temperature=0.7, max_tokens=1500).with_structured_output(StoryNarrative).invoke([
+    narrative = get_llm(node_name="story_curation", temperature=0.7, max_tokens=1500).with_structured_output(StoryNarrative).invoke([
         SystemMessage(content=prompt)
     ])
     

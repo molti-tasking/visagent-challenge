@@ -14,3 +14,4 @@ langchain-openai==0.3.31
 
 # Template engine for HTML report generation
 Jinja2>=3.1.0
+vulture==2.14
