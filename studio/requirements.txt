@@ -11,3 +11,6 @@ wordcloud==1.9.2
 langchain-core==0.3.74
 langchain-community==0.3.16
 langchain-openai==0.3.31
+
+# Template engine for HTML report generation
+Jinja2>=3.1.0

@@ -1,0 +1,20 @@
+{# Visualization Component Template - CRITICAL: Preserves exact Plotly
+integration #}
+
+<div
+  class="chart bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6 duration-200"
+>
+  {# Plotly visualization container - MUST preserve exact integration #}
+  <div class="visualization-container">
+    {{ story_part.visualization.figure.to_html(full_html=False,
+    include_plotlyjs=False, config={'displaylogo': False}) | safe }}
+  </div>
+
+  {# Visualization caption with professional styling #}
+  <div class="mt-4 pt-4 border-t border-gray-100">
+    <p class="text-sm text-gray-600 leading-relaxed">
+      <span class="font-medium text-gray-800">Caption:</span> {{
+      story_part.visualization.caption }}
+    </p>
+  </div>
+</div>
