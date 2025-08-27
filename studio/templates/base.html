@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>
+      {% block title %}IEEE VIS Dataset — Proposed Visualizations{% endblock %}
+    </title>
+
+    <!-- Google Fonts - Inter for modern typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Plotly.js CDN - CRITICAL: Must be preserved for interactive charts -->
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+
+    <!-- Tailwind CSS via CDN with custom configuration -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: [
+                "Inter",
+                "system-ui",
+                "-apple-system",
+                "BlinkMacSystemFont",
+                "Segoe UI",
+                "Roboto",
+                "Helvetica Neue",
+                "Arial",
+                "sans-serif",
+              ],
+            },
+            colors: {
+              primary: {
+                50: "#eff6ff",
+                100: "#dbeafe",
+                500: "#3b82f6",
+                600: "#2563eb",
+                700: "#1d4ed8",
+                900: "#1e3a8a",
+              },
+              gray: {
+                50: "#f9fafb",
+                100: "#f3f4f6",
+                200: "#e5e7eb",
+                300: "#d1d5db",
+                400: "#9ca3af",
+                500: "#6b7280",
+                600: "#4b5563",
+                700: "#374151",
+                800: "#1f2937",
+                900: "#111827",
+              },
+            },
+          },
+        },
+      };
+    </script>
+
+    {% block extra_head %}{% endblock %}
+  </head>
+  <body class="bg-gray-50 font-sans antialiased">
+    <!-- Main Container -->
+    <div class="min-h-screen">
+      <!-- Header -->
+      <header class="bg-white shadow-sm border-b border-gray-200">
+        <div class="max-w-6xl mx-auto px-6 py-8">
+          {% block header %}
+          <div class="text-center">
+            <h1 class="text-4xl font-bold text-gray-900 mb-2">
+              {% block page_title %}IEEE VIS Dataset — Proposed Visualizations{%
+              endblock %}
+            </h1>
+            <p class="text-lg text-gray-600 max-w-3xl mx-auto">
+              {% block subtitle %}AI-generated insights and visualizations from
+              the IEEE VIS Publications Dataset{% endblock %}
+            </p>
+            {% if generated_at %}
+            <p class="text-sm text-gray-500 mt-3">
+              Generated on {{ generated_at.strftime('%B %d, %Y at %I:%M %p') }}
+            </p>
+            {% endif %}
+          </div>
+          {% endblock header %}
+        </div>
+      </header>
+
+      <!-- Main Content -->
+      <main class="max-w-6xl mx-auto px-6 py-8">
+        {% block content %}{% endblock %}
+      </main>
+
+      <!-- Footer -->
+    </div>
+
+    {% block extra_scripts %}{% endblock %}
+  </body>
+</html>

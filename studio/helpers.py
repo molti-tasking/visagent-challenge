@@ -1,25 +1,112 @@
 import os
+import time
+from typing import Any
 
+from langchain_community.llms.fake import FakeListLLM
 from langchain_openai import ChatOpenAI, AzureChatOpenAI
-from openai import OpenAI, AzureOpenAI
 
 from dotenv import load_dotenv
-load_dotenv()     
+load_dotenv()
 
-def get_llm(**kw):
+# Import metrics tracking if available
+try:
+    from metrics.collector import MetricsCollector
+    METRICS_ENABLED = True
+except ImportError:
+    METRICS_ENABLED = False
+
+
+class MetricsTrackingLLMWrapper:
+    """Wrapper to track LLM calls with metrics collection."""
+    
+    def __init__(self, llm, node_name: str = "unknown"):
+        self.llm = llm
+        self.node_name = node_name
+        self.collector = MetricsCollector() if METRICS_ENABLED else None
+    
+    def __getattr__(self, name):
+        """Pass through all attributes to the wrapped LLM."""
+        return getattr(self.llm, name)
+    
+    def invoke(self, *args, **kwargs):
+        """Wrap invoke method to track metrics."""
+        if not METRICS_ENABLED or not self.collector:
+            return self.llm.invoke(*args, **kwargs)
+        
+        start_time = time.time()
+        provider = os.getenv("LLM_PROVIDER", "openai")
+        
+        # For OpenAI provider, try to use callback for accurate token tracking
+        if provider.lower() == "openai":
+            try:
+                from langchain_community.callbacks import get_openai_callback
+                
+                with get_openai_callback() as cb:
+                    result = self.llm.invoke(*args, **kwargs)
+                    duration = time.time() - start_time
+                    
+                    # Track the LLM call with actual token counts
+                    self.collector.track_llm_call(
+                        node_name=self.node_name,
+                        model=getattr(cb, 'model_name', getattr(self.llm, 'model_name', 'gpt-4o')),
+                        tokens={
+                            'prompt': cb.prompt_tokens,
+                            'completion': cb.completion_tokens
+                        },
+                        duration=duration,
+                        temperature=getattr(self.llm, 'temperature', 0.0),
+                        max_tokens=getattr(self.llm, 'max_tokens', 4096)
+                    )
+                    return result
+                    
+            except ImportError:
+                pass
+        
+        # Fallback: track timing only
+        result = self.llm.invoke(*args, **kwargs)
+        duration = time.time() - start_time
+        
+        model_name = (
+            getattr(self.llm, 'deployment_name', None) or 
+            getattr(self.llm, 'model_name', None) or 
+            'unknown'
+        )
+        
+        self.collector.track_llm_call(
+            node_name=self.node_name,
+            model=model_name,
+            tokens={'prompt': 0, 'completion': 0},
+            duration=duration,
+            temperature=getattr(self.llm, 'temperature', 0.0),
+            max_tokens=getattr(self.llm, 'max_tokens', 4096)
+        )
+        
+        return result
+    
+    def with_structured_output(self, *args, **kwargs):
+        """Wrap with_structured_output to maintain tracking."""
+        structured_llm = self.llm.with_structured_output(*args, **kwargs)
+        return MetricsTrackingLLMWrapper(structured_llm, self.node_name)
+
+
+def get_llm(node_name: str = "unknown", **kw: Any) -> AzureChatOpenAI | FakeListLLM | ChatOpenAI:
     """
-    Return a Chat‑compatible LLM whose backend (OpenAI, Azure, local stub…)
-    is selected by env‑vars.  Extra **kw flow through so nodes can override
+    Return a Chat-compatible LLM whose backend (OpenAI, Azure, local stub…)
+    is selected by env-vars.  Extra **kw flow through so nodes can override
     temperature, max_tokens, etc. without knowing the backend.
 
     Mini challenge evaluation server uses azure openai to run your submission.
     You don't need to fill in the azure openai endpoint and api key, 
     but you need to fill in the openai api key and model name to run locally.
+    
+    Args:
+        node_name: Name of the node calling this function (for metrics tracking)
+        **kw: Additional keyword arguments passed to the LLM
     """
     provider = os.getenv("LLM_PROVIDER", "openai")
 
     if provider.lower() == "azure":
-        return AzureChatOpenAI(
+        llm = AzureChatOpenAI(
             azure_endpoint=os.environ["AZURE_OPENAI_ENDPOINT"],
             api_key       =os.environ["AZURE_OPENAI_API_KEY"],
             deployment_name=os.getenv("AZURE_OPENAI_DEPLOYMENT", "gpt-4o"), # For submission, the default value is always gpt-4o, but you can choose from o1, o3 and o4-mini too.
@@ -27,11 +114,16 @@ def get_llm(**kw):
             **kw,
         )
     elif provider.lower() == "local-echo":
-        from langchain.llms.fake import FakeListLLM
-        return FakeListLLM(responses=["This is a stub."])  
-    else:  
-        return ChatOpenAI(
+        llm = FakeListLLM(responses=["This is a stub."])
+    else:
+        llm = ChatOpenAI(
             api_key =os.getenv("OPENAI_API_KEY"),
             model_name=os.getenv("OPENAI_MODEL", "gpt-4o"),
             **kw,
         )
+    
+    # Wrap with metrics tracking if enabled
+    if METRICS_ENABLED and node_name != "unknown":
+        return MetricsTrackingLLMWrapper(llm, node_name)
+    
+    return llm

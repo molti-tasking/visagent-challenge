@@ -1,97 +1,206 @@
-from typing_extensions import TypedDict
-from langchain_core.messages import HumanMessage, SystemMessage
-from langgraph.graph import StateGraph, START, END
+from multiprocessing import Process, Queue
+from typing import List
+from pydantic import BaseModel
+from langchain_core.messages import SystemMessage
 
-import csv
+from models import StoryIdea, VisualizationIdea, Visualization, VisualizationError, Story
+from nodes.story_idea_generation import story_idea_generation_node
+from nodes.story_nodes.visualization_idea_generation import visualization_idea_generation_node
+from nodes.story_nodes.visualization_nodes.chart_code_generation import chart_code_generation_node
+from nodes.story_nodes.visualization_nodes.visualization_generation import visualization_generation_node
+from nodes.story_nodes.story_curation import story_curation_node
+from nodes.report_creation import report_creation_node
 from helpers import get_llm
-from report_html import generate_html_report
-from report_pdf import generate_pdf_report
 
-class State(TypedDict):
-    message: str
-    dataset_info: str
+# Import metrics tracking if available
+try:
+    from metrics.collector import MetricsCollector
+    METRICS_ENABLED = True
+except ImportError:
+    METRICS_ENABLED = False
 
-def generate_msg(state: State):
-    dataset_info = state["dataset_info"]
-    # if the prompt is to generate Vega-Lite charts, then specify in sys_prompt and use generate_html_report()
-    sys_prompt = f"Please generate Vega-Lite graphs to visualize insights from the dataset, output should be graphs and narrative: {dataset_info}"
-   
-    # if the prompt is to generate Python codes, then specify in sys_prompt and use generate_pdf_report()
-    # sys_prompt = f"Please generate Python code to visualize insights from the dataset, output should be graphs and narrative: {dataset_info}"
+
+class StoryEvaluation(BaseModel):
+    story_index: int
+    quality_score: float
+    relevance_score: float
+    insight_score: float
+    reasoning: str
+
+
+class ReportCuration(BaseModel):
+    evaluations: List[StoryEvaluation]
+    selected_indices: List[int]
+    ordering_rationale: str
+
+
+# Generate visualization
+def visualization_worker(visualization_idea: VisualizationIdea, visualization_q) -> None:
+    MAX_RETRIES = 3
+    visualization_or_visualization_error = None
     
-    # get the LLM instance
-    llm = get_llm(temperature=0, max_tokens=4096)
+    for attempt in range(MAX_RETRIES):
+        try:
+            chart_code = chart_code_generation_node(visualization_idea)
+            result = visualization_generation_node(
+                visualization_idea=visualization_idea,
+                chart_code=chart_code,
+            )
+            
+            if isinstance(result, Visualization):
+                # Success - put the visualization and exit
+                visualization_q.put(result)
+                return
+            elif isinstance(result, VisualizationError) and attempt < MAX_RETRIES - 1:
+                # Error - log and retry with refined approach
+                print(f"Visualization generation attempt {attempt + 1} failed: {result.error_message}")
+                # Continue to next iteration for retry
+                continue
+            else:
+                # Final attempt failed
+                visualization_or_visualization_error = result
+        except Exception as e:
+            print(f"Unexpected error in visualization generation attempt {attempt + 1}: {str(e)}")
+            if attempt == MAX_RETRIES - 1:
+                visualization_or_visualization_error = VisualizationError(
+                    error_type="UnexpectedError",
+                    error_message=str(e),
+                    traceback=""
+                )
+    
+    # If all retries failed, put the error
+    visualization_q.put(visualization_or_visualization_error)
 
-    # generate the response
-    response = llm.invoke(
-        [SystemMessage(content=sys_prompt), HumanMessage(content="Generate a response.")]
+
+# Generate story
+def story_worker(story_idea: StoryIdea, story_q) -> None:
+    # "Do More Citations Come from More References?"
+    NUM_VISUALIZATIONS_IDEAS = 3
+    visualizations_ideas = visualization_idea_generation_node(
+        story_idea=story_idea,
+        num_visualizations_ideas=NUM_VISUALIZATIONS_IDEAS,
     )
-    return {"message": response}
+
+    # For each visualization idea: parallelize generation of visualizations
+    visualization_q = Queue()  # stores returned values from each visualization_worker
+
+    visualization_processes = [
+        Process(target=visualization_worker, args=(visualization_idea, visualization_q))
+        for visualization_idea in visualizations_ideas
+    ]
+
+    for p in visualization_processes:
+        p.start()
+
+    visualizations_or_visualization_errors: list[Visualization | VisualizationError] = []
+    for _ in range(NUM_VISUALIZATIONS_IDEAS):
+        visualizations_or_visualization_errors.append(visualization_q.get()) # pops stories from visualization_q using .get()
+
+    for p in visualization_processes:
+        p.join()
+
+    visualizations = [  
+        visualization_or_visualization_error
+        for visualization_or_visualization_error in visualizations_or_visualization_errors
+        if isinstance(visualization_or_visualization_error, Visualization)
+    ]
+
+    # Curate finalized story section using visualizations
+    story = story_curation_node(
+        story_idea=story_idea,
+        visualizations=visualizations,
+    )
+
+    # Return story
+    story_q.put(story)
 
 
-def create_workflow():
-    # create the agentic workflow using LangGraph
-    builder = StateGraph(State)
-    builder.add_node("generate_msg", generate_msg)
-    builder.add_edge(START, "generate_msg")
-    builder.add_edge("generate_msg", END)
-    return builder.compile()
+def curate_report(stories: List[Story]) -> List[Story]:
+    """
+    Select and order the best stories for the final report using LLM evaluation.
+    """
+    if len(stories) <= 1:
+        return stories
+    
+    # Create story summaries for evaluation
+    story_summaries = []
+    for i, story in enumerate(stories):
+        num_visualizations = len(story.parts)
+        summary = f"Story {i+1}: {story.title}\n"
+        summary += f"  - Number of visualizations: {num_visualizations}\n"
+        summary += f"  - Conclusion preview: {story.conclusion[:200]}..." if len(story.conclusion) > 200 else f"  - Conclusion: {story.conclusion}"
+        story_summaries.append(summary)
+    
+    prompt = f"""You are a data report curator evaluating stories for a visualization report about the IEEE VIS Publications Dataset.
+Your task is to evaluate each story and select the best ones for the final report.
+
+Available Stories:
+{chr(10).join(story_summaries)}
+
+For each story, evaluate:
+1. Quality Score (0-10): How well-structured and coherent is the story?
+2. Relevance Score (0-10): How relevant is it to understanding VIS publication trends?
+3. Insight Score (0-10): How insightful and valuable are the findings?
+
+Then:
+1. Select the top 2-3 stories that provide the best overall value
+2. Order them in a logical sequence that builds understanding progressively
+3. Provide a brief rationale for your ordering
+
+Output your evaluation in JSON format."""
+
+    curation = get_llm(node_name="report_curation", temperature=0, max_tokens=1000).with_structured_output(ReportCuration).invoke([
+        SystemMessage(content=prompt)
+    ])
+    
+    # Select and order stories based on curation
+    selected_stories = [stories[i] for i in curation.selected_indices if i < len(stories)]
+    
+    # If no stories were selected or there was an error, return all stories
+    if not selected_stories:
+        return stories[:3]  # Return top 3 stories as fallback
+    
+    return selected_stories
+
+
+# Generate report
+def main() -> None:
+    NUM_STORIES_IDEAS = 3
+
+    stories_ideas = story_idea_generation_node(num_stories_ideas=NUM_STORIES_IDEAS)
+
+    # For each story idea: parallelize generation of stories
+    story_q = Queue()  # stores returned values from each story_worker
+
+    story_processes = [
+        Process(target=story_worker, args=(story_idea, story_q))
+        for story_idea in stories_ideas
+    ]
+
+    for p in story_processes:
+        p.start()
+
+    stories = [  # pops stories from story_q using .get()
+        story_q.get()
+        for _ in range(NUM_STORIES_IDEAS)
+    ]
+
+    for p in story_processes:
+        p.join()
+
+    # Track metrics for story generation
+    if METRICS_ENABLED:
+        collector = MetricsCollector()
+        collector.track_global("stories_generated", len(stories))
+    
+    # Curate report by selecting and ordering the best stories
+    winning_stories = curate_report(stories)
+    report_creation_node(winning_stories)
+
 
 class Agent:
-    def __init__(self):
-        self.workflow = None
+    def initialize(self) -> None:
+        pass
 
-    def initialize(self):
-        self.workflow = create_workflow()
-
-    def initialize_state_from_csv(self) -> dict:
-        # The dataset should be first input to the agentic configuration, and it should be generalizable to any dataset
-        path = "./dataset.csv"
-        with open(path, newline='', encoding='utf-8') as f:
-            reader = csv.reader(f, delimiter=',')
-            header = next(reader)
-            first_row = next(reader)
-
-        attributes = ", ".join(header)
-        example_values = "\t".join(first_row)
-
-        # if the final output contains Vega-Lite codes, then use the github hosted dataset rather than the local dataset
-        file_name = "https://raw.githubusercontent.com/demoPlz/mini-template/main/studio/dataset.csv"
-        # file_name = "dataset.csv"
-        example_input = f"""
-            There is a dataset, there are the following {len(header)} attributes:
-            {attributes}
-            Name of csv file is {file_name}
-        """
-        state = {
-            "dataset_info": str(example_input)
-        }
-        return state
-    def decode_output(self, output: dict):
-        # if the final output contains Vega-Lite codes, then use generate_html_report
-        # if the final output contains Python codes, then use generate_pdf_report
-
-        # generate_pdf_report(output, "output.pdf")
-        generate_html_report(output, "output.html")
-    def process(self):
-
-        if self.workflow is None:
-            raise RuntimeError("Agent not initialised. Call initialize() first.")
-        
-        # initialize the state & read the dataset
-        state = self.initialize_state_from_csv()
-
-        # invoke the workflow
-        output_state = self.workflow.invoke(state)
-        print(output_state)
-
-        # flatten the output
-        def _flatten(value):
-            return getattr(value, "content", value)
-        result = {k: _flatten(v) for k, v in output_state.items()}
-
-        # decode the output
-        self.decode_output(result)
-
-        # return the result
-        return result
+    def process(self) -> None:
+        main()
