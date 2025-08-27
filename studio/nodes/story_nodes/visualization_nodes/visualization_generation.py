@@ -92,14 +92,13 @@ def load_vizualize_function(executable_file_path: str) -> Callable[[pd.DataFrame
 
 def load_dataset(dataset_file_path: str, used_columns: list[str]) -> pd.DataFrame:
     df = pd.read_csv(dataset_file_path)
-    return df[used_columns]
+    return df[used_columns].copy()
 
 
 def visualization_generation_node(
         visualization_idea: VisualizationIdea,
         chart_code: str,
         ) -> Visualization | VisualizationError:
-    print("visualization_generation_node")
     
     # Start timing for metrics
     start_time = time.time()
@@ -175,8 +174,8 @@ def visualization_generation_node(
     )
     
     try:
-        title, figure = visualize_function(df)
-        success = True
+        # Pass an explicit copy to avoid SettingWithCopyWarning in generated code
+        title, figure = visualize_function(df.copy())
     except Exception as e:
         error_type = type(e).__name__
         duration = time.time() - start_time
