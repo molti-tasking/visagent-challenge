@@ -1,0 +1,36 @@
+{# Story Component Template - Handles complete story structure #}
+
+<article class="story-container mb-12">
+  {# Story Title #}
+  <header class="mb-8">
+    <h2 class="text-3xl font-semibold text-gray-800 mb-4 leading-tight">
+      {{ story.title }}
+    </h2>
+  </header>
+
+  {# Story Parts - Each contains intro text and visualization #}
+  <div class="story-parts space-y-8">
+    {% for story_part in story.parts %}
+    <div class="story-part">
+      {# Intro text with professional typography #}
+      <div class="intro-text mb-6">
+        <p class="text-lg text-gray-700 leading-relaxed">
+          {{ story_part.intro_text }}
+        </p>
+      </div>
+
+      {# Include visualization component - preserves exact Plotly integration #}
+      {% include 'components/visualization.html' with context %}
+    </div>
+    {% endfor %}
+  </div>
+
+  {# Story Conclusion #} {% if story.conclusion %}
+  <footer class="mt-8 pt-6 border-t border-gray-200">
+    <div class="conclusion bg-gray-50 rounded-lg p-6">
+      <h3 class="text-lg font-medium text-gray-800 mb-3">Key Insights</h3>
+      <p class="text-gray-700 leading-relaxed">{{ story.conclusion }}</p>
+    </div>
+  </footer>
+  {% endif %}
+</article>

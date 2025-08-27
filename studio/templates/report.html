@@ -1,0 +1,79 @@
+{# Main Report Template - Extends base and orchestrates all components #} {%
+extends "base.html" %} {% block content %} {# Report Summary Card #}
+<div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-8">
+  <div class="text-center">
+    <h2 class="text-2xl font-semibold text-gray-800 mb-4">Report Summary</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div class="text-center">
+        <div class="text-3xl font-bold text-primary-600 mb-1">
+          {{ stories|length }}
+        </div>
+        <div class="text-sm text-gray-600 uppercase tracking-wide">
+          Data Stories
+        </div>
+      </div>
+      <div class="text-center">
+        <div class="text-3xl font-bold text-primary-600 mb-1">
+          {{ total_visualizations or 0 }}
+        </div>
+        <div class="text-sm text-gray-600 uppercase tracking-wide">
+          Visualizations
+        </div>
+      </div>
+      <div class="text-center">
+        <div class="text-3xl font-bold text-primary-600 mb-1">IEEE VIS</div>
+        <div class="text-sm text-gray-600 uppercase tracking-wide">
+          Dataset Source
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# Stories Section #} {% if stories %}
+<div class="stories-container">
+  {% for story in stories %}
+  <div class="story-wrapper mb-16 last:mb-0">
+    {# Include story component with all its parts and visualizations #} {%
+    include 'components/story.html' %}
+  </div>
+
+  {# Add separator between stories (except for last one) #} {% if not loop.last
+  %}
+  <div class="story-separator border-t border-gray-200 my-12"></div>
+  {% endif %} {% endfor %}
+</div>
+{% else %} {# Fallback message if no stories available #}
+<div class="text-center py-16">
+  <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-12">
+    <div class="text-gray-500">
+      <svg
+        class="mx-auto h-16 w-16 mb-4 text-gray-400"
+        fill="none"
+        viewBox="0 0 24 24"
+        stroke="currentColor"
+      >
+        <path
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="2"
+          d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+        />
+      </svg>
+      <h3 class="text-xl font-medium text-gray-900 mb-2">
+        No Stories Generated
+      </h3>
+      <p class="text-gray-600">
+        No data stories were generated for this report.
+      </p>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{# Include metrics section if metrics are available #}
+{% if metrics %}
+  {% include 'components/metrics.html' %}
+{% endif %}
+
+{% endblock content %}

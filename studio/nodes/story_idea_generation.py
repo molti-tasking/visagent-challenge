@@ -16,21 +16,34 @@ class StoriesIdeasContainer(BaseModel):
 def story_idea_generation_node(num_stories_ideas: int) -> list[StoryIdea]:
     print("story_idea_generation_node")
 
-    prompt = f"""You are a data analysis planner.
-You are provided with the description of a dataset in JSON format.
-In the dataset description JSON, in "data_columns", whenever there is a contradiction between description and notes, notes are correct.
-Your task is to propose {num_stories_ideas} stories that a data analysis team will explore later.
-A story is a topic that can be analyzed using one or more visualizations on the dataset.
-A story can correspond to a chapter in a data analysis report.
-Propose stories that you predict to be insightful.
-Make the stories have variety.
-Your output should be in JSON format.
-It should be a list of elements, each of which corresponds to a proposed story and is an object with the following properties:
-- title (string): The title of the story.
+    prompt = f"""You are a data analysis expert specializing in academic publication analysis.
+You are analyzing the IEEE VIS Publications Dataset containing 35 years of visualization research papers (1990-2024).
+
+The dataset contains information about:
+- Conference tracks (SciVis, InfoVis, VAST, Vis)
+- Publication metadata (titles, abstracts, authors, affiliations)
+- Citation metrics (CrossRef and AMiner counts, internal references)
+- Awards and recognition (Best Paper, Honorable Mentions, Test of Time)
+- Download statistics from IEEE Xplore
+
+Your task is to propose {num_stories_ideas} compelling data stories that reveal insights about:
+1. Research trends and evolution in the visualization community
+2. Collaboration patterns and influential contributors
+3. Impact and citation dynamics
+4. Emerging topics and future directions
+5. Conference-specific characteristics and specializations
+
+Each story should:
+- Focus on a specific aspect of the VIS publication landscape
+- Be answerable through data visualization and analysis
+- Provide actionable insights for researchers and the community
+- Have clear narrative potential with beginning, middle, and conclusion
+
+Make the stories diverse in scope and analytical approach.
 
 Dataset description in JSON format:
 {dataset_description_serialized}"""
 
-    stories_ideas_container = get_llm(temperature=0).with_structured_output(StoriesIdeasContainer).invoke([SystemMessage(content=prompt)])
+    stories_ideas_container = get_llm(node_name="story_idea_generation", temperature=0).with_structured_output(StoriesIdeasContainer).invoke([SystemMessage(content=prompt)])
     assert isinstance(stories_ideas_container, StoriesIdeasContainer)
     return stories_ideas_container.stories_ideas

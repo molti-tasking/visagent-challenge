@@ -16,23 +16,39 @@ class VisualizationsIdeasContainer(BaseModel):
 def visualization_idea_generation_node(story_idea: StoryIdea, num_visualizations_ideas: int) -> list[VisualizationIdea]:
     print("visualization_idea_generation_node")
 
-    prompt = f"""You are a data visualization planner.
-You are provided with the description of a dataset in JSON format.
-In the dataset description JSON, in "data_columns", whenever there is a contradiction between description and notes, notes are correct.
+    prompt = f"""You are a data visualization expert designing charts for academic publication analysis.
+You are working with the IEEE VIS Publications Dataset (1990-2024) containing research papers from major visualization conferences.
 
-Your task is to propose {num_visualizations_ideas} visualizations that would fit under the topic "{story_idea.title}", that a data analysis team will implement later.
-Propose visualizations that you predict to be insightful.
-Make the visalizations have variety.
-Your output should be in JSON format.
-It should be a list of elements, each of which corresponds to a proposed visualization and is an object with the following properties:
-- title (string): The title of the visualization.
-- description (string): What question(s) the visualization will answer.
-- used_columns (list[string]): A list with the names of the dataset columns to be used to implement the visualization. The names are case sensitive, as found in dataset_description.json->data_columns->name.
+Story Topic: {story_idea.title}
+
+Your task is to design {num_visualizations_ideas} complementary visualizations that together tell a compelling story about this topic.
+
+Consider these visualization types for academic data:
+1. Time series: Show trends over years (line charts, area charts)
+2. Distributions: Compare categories (bar charts, histograms, box plots)
+3. Relationships: Show correlations (scatter plots, bubble charts)
+4. Rankings: Top contributors/papers (horizontal bar charts, tables)
+5. Networks: Collaboration or citation patterns (if applicable)
+6. Heatmaps: Multi-dimensional patterns (conference × year, etc.)
+
+Each visualization should:
+- Answer a specific question about the story topic
+- Use appropriate chart type for the data and insight
+- Build on previous visualizations to deepen understanding
+- Be implementable with Plotly in Python
+- Use actual column names from the dataset (case-sensitive)
+
+Important notes about the data:
+- Years range from 1990 to 2024
+- Conference values: 'SciVis', 'InfoVis', 'VAST', 'Vis'
+- PaperType values: 'C' (conference), 'J' (journal), 'M' (misc)
+- Many columns may have NaN values - plan accordingly
+- Citation counts come from two sources: CitationCount_CrossRef and AminerCitationCount
 
 Dataset description in JSON format:
 {dataset_description_serialized}"""
 
-    model = get_llm(temperature=0)
+    model = get_llm(node_name="visualization_idea_generation", temperature=0)
     visualizations_ideas_container = model.with_structured_output(VisualizationsIdeasContainer).invoke([SystemMessage(content=prompt)])
     assert isinstance(visualizations_ideas_container, VisualizationsIdeasContainer)
     return visualizations_ideas_container.visualizations_ideas
