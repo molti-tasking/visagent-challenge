@@ -1,58 +1,58 @@
 import json
 
-from langchain_core.messages import AIMessage, SystemMessage
+from langchain_core.messages import AIMessage, SystemMessage, HumanMessage
 
-from helpers import get_llm
+from helpers import get_concise_llm
 from models import VisualizationIdea
-from utils import load_dataset_description_serialized, load_chart_code_imports_serialized
+from utils import load_chart_code_imports_serialized
 
 
-def get_chart_code_generation_prompt(visualization_idea: VisualizationIdea) -> str:
-    dataset_description_serialized = load_dataset_description_serialized(
-        used_columns=visualization_idea.used_columns,
-        columns_only=True,
-    )
+def get_chart_code_generation_prompt(visualization_idea: VisualizationIdea) -> tuple[SystemMessage, HumanMessage]:
+    """Generate system and user messages for concise chart code generation."""
     chart_code_imports_serialized = load_chart_code_imports_serialized()
     visualization_proposal_dict = visualization_idea.model_dump(exclude={"used_columns"})
     visualization_proposal_serialized = json.dumps(visualization_proposal_dict, ensure_ascii=False, indent=4)
-    return f"""You are a data visualization expert implementing charts for the IEEE VIS Publications Dataset analysis.
+    
+    # System message: Role definition, behavioral constraints, output format rules
+    system_message = SystemMessage(content=f"""You are a Python/Plotly expert for IEEE VIS data visualization.
+Role: Generate clean, efficient visualization code.
 
-Your task is to implement the proposed visualization using Plotly in Python.
+Requirements:
+- Function signature MUST be: def visualize(df: pd.DataFrame) -> tuple[str, go.Figure]:
+- Include type hints: pd.DataFrame for input, tuple[str, go.Figure] for output
+- Handle NaN values gracefully
+- Professional styling with clear labels
+- No exceptions, include error handling
+- Use keyword arguments for pandas methods (e.g., df.pivot(index=..., columns=..., values=...))
 
 Available imports (already done, do not re-import):
 {chart_code_imports_serialized}
 
-Requirements:
-1. Implement ONLY the function: def visualize(df: pd.DataFrame) -> tuple[str, go.Figure]
-2. The DataFrame df contains ONLY the columns listed in used_columns
-3. Handle NaN values appropriately (use dropna() or fillna() as needed)
-4. Create clear, professional visualizations with:
-   - Appropriate labels for axes
-   - Informative hover text
-   - Good color schemes (use plotly express colors when possible)
-   - Proper layout settings for readability
-5. Return a tuple of (title_string, plotly_figure)
+Output: Clean Python code only.""")
+    
+    # User message: Specific task, input data, immediate instructions
+    columns_str = ", ".join(visualization_idea.used_columns)
+    user_message = HumanMessage(content=f"""Visualization: {visualization_idea.title}
+Description: {visualization_idea.description}
+Available columns (ONLY USE THESE): {columns_str}
 
-Common patterns for this dataset:
-- Group by Year for temporal analysis
-- Group by Conference for comparative analysis
-- Use CitationCount_CrossRef or AminerCitationCount for impact metrics
-- Filter PaperType to 'C' or 'J' for archival papers only
-- Handle author names carefully (semicolon-separated in AuthorNames-Deduped)
+Data context:
+- IEEE VIS papers dataset
+- CRITICAL: df only contains the columns listed above
+- Do NOT use any columns not explicitly listed (like 'Year' if not in the list)
+- Handle semicolon-separated authors if AuthorNames-Deduped is available
+- Use CitationCount_CrossRef for citations if available
+- Use keyword arguments for pandas methods to avoid FutureWarnings
 
-Error handling:
-- Check for empty DataFrames after filtering
-- Handle cases where groupby results in empty groups
-- Ensure numeric columns are properly typed
-- Never let the function raise exceptions
+IMPORTANT: Function signature must be exactly:
+def visualize(df: pd.DataFrame) -> tuple[str, go.Figure]:
+    # your implementation here
+    return title, fig
 
-Dataset structure:
-{dataset_description_serialized}
-
-Visualization to implement:
-{visualization_proposal_serialized}
-
-Generate clean, efficient code that creates an insightful visualization."""
+Generate concise, working Plotly code:
+{visualization_proposal_serialized}""")
+    
+    return system_message, user_message
 
 
 def get_code_from_llm_response_str(llm_response_str: str) -> str:
@@ -67,11 +67,46 @@ def get_code_from_llm_response_str(llm_response_str: str) -> str:
 
 
 def chart_code_generation_node(visualization_idea: VisualizationIdea) -> str:
-    print("chart_code_generation_node")
-    model = get_llm(node_name="chart_code_generation", temperature=0)
-    chart_code_message = model.invoke([
-        SystemMessage(content=get_chart_code_generation_prompt(visualization_idea)),
-    ])
-    assert isinstance(chart_code_message, AIMessage)
-    chart_code = get_code_from_llm_response_str(chart_code_message.content)
-    return chart_code
+    
+    try:
+        # Get system and user messages for concise code generation
+        system_message, user_message = get_chart_code_generation_prompt(visualization_idea)
+        
+        # Use concise LLM configuration optimized for code generation
+        model = get_concise_llm(
+            node_name="chart_code_generation", 
+            text_type="code",  # Higher token limit for code but lower temperature
+            max_words=400  # Allow more words for code but still constrained
+        )
+        
+        chart_code_message = model.invoke([system_message, user_message])
+        assert isinstance(chart_code_message, AIMessage)
+        
+        chart_code = get_code_from_llm_response_str(chart_code_message.content)
+        
+        # Basic validation - ensure we have the required function signature
+        if "def visualize(" not in chart_code:
+            print("WARNING: Generated code missing required visualize function")
+        
+        print(f"Generated chart code length: {len(chart_code.split())} words")
+        
+        return chart_code
+        
+    except Exception as e:
+        print(f"Error in concise chart code generation: {e}")
+        # Fallback to basic code template
+        fallback_code = f"""
+def visualize(df):
+    import plotly.express as px
+    
+    # Basic fallback visualization
+    if len(df.columns) >= 2:
+        fig = px.scatter(df, x=df.columns[0], y=df.columns[1], 
+                        title="{visualization_idea.title}")
+    else:
+        fig = px.histogram(df, x=df.columns[0], 
+                          title="{visualization_idea.title}")
+    
+    return "{visualization_idea.title}", fig
+"""
+        return fallback_code

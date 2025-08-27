@@ -69,7 +69,7 @@ def evaluate_agent(agent: Any) -> None:
         print(generate_console_report())
         
         # Save JSON report
-        generate_json_report("metrics_output.json", collector)
+        generate_json_report("metrics_output.json")
         
         # Print summary
         report = collector.get_report()
