@@ -1,58 +1,12 @@
-import json
-
-from langchain_core.messages import AIMessage, SystemMessage, HumanMessage
+from langchain_core.messages import AIMessage
 
 from helpers import get_concise_llm
 from models import VisualizationIdea
-from utils import load_chart_code_imports_serialized
+from utils import get_dataset_file_path
+from utils.dataset_profiler import auto_profile_dataset
+from utils.generic_prompts import chart_code_generation_prompt
 
 
-def get_chart_code_generation_prompt(visualization_idea: VisualizationIdea) -> tuple[SystemMessage, HumanMessage]:
-    """Generate system and user messages for concise chart code generation."""
-    chart_code_imports_serialized = load_chart_code_imports_serialized()
-    visualization_proposal_dict = visualization_idea.model_dump(exclude={"used_columns"})
-    visualization_proposal_serialized = json.dumps(visualization_proposal_dict, ensure_ascii=False, indent=4)
-    
-    # System message: Role definition, behavioral constraints, output format rules
-    system_message = SystemMessage(content=f"""You are a Python/Plotly expert for IEEE VIS data visualization.
-Role: Generate clean, efficient visualization code.
-
-Requirements:
-- Function signature MUST be: def visualize(df: pd.DataFrame) -> tuple[str, go.Figure]:
-- Include type hints: pd.DataFrame for input, tuple[str, go.Figure] for output
-- Handle NaN values gracefully
-- Professional styling with clear labels
-- No exceptions, include error handling
-- Use keyword arguments for pandas methods (e.g., df.pivot(index=..., columns=..., values=...))
-
-Available imports (already done, do not re-import):
-{chart_code_imports_serialized}
-
-Output: Clean Python code only.""")
-    
-    # User message: Specific task, input data, immediate instructions
-    columns_str = ", ".join(visualization_idea.used_columns)
-    user_message = HumanMessage(content=f"""Visualization: {visualization_idea.title}
-Description: {visualization_idea.description}
-Available columns (ONLY USE THESE): {columns_str}
-
-Data context:
-- IEEE VIS papers dataset
-- CRITICAL: df only contains the columns listed above
-- Do NOT use any columns not explicitly listed (like 'Year' if not in the list)
-- Handle semicolon-separated authors if AuthorNames-Deduped is available
-- Use CitationCount_CrossRef for citations if available
-- Use keyword arguments for pandas methods to avoid FutureWarnings
-
-IMPORTANT: Function signature must be exactly:
-def visualize(df: pd.DataFrame) -> tuple[str, go.Figure]:
-    # your implementation here
-    return title, fig
-
-Generate concise, working Plotly code:
-{visualization_proposal_serialized}""")
-    
-    return system_message, user_message
 
 
 def get_code_from_llm_response_str(llm_response_str: str) -> str:
@@ -69,8 +23,36 @@ def get_code_from_llm_response_str(llm_response_str: str) -> str:
 def chart_code_generation_node(visualization_idea: VisualizationIdea) -> str:
     
     try:
-        # Get system and user messages for concise code generation
-        system_message, user_message = get_chart_code_generation_prompt(visualization_idea)
+        # Profile the dataset to understand its characteristics
+        dataset_path = get_dataset_file_path()
+        try:
+            profile = auto_profile_dataset(dataset_path)
+            print(f"Profiling dataset for chart generation: {profile.name}")
+        except Exception as e:
+            print(f"Error profiling dataset: {e}")
+            # Create minimal fallback profile for chart generation
+            profile = type('FallbackProfile', (), {
+                'name': 'Dataset',
+                'rows': 1000,
+                'columns': len(visualization_idea.used_columns),
+                'numeric_columns': [],
+                'categorical_columns': [],
+                'datetime_columns': [],
+                'text_columns': [],
+                'missing_data_summary': {},
+                'sample_data': {col: ['sample'] for col in visualization_idea.used_columns}
+            })()
+        
+        # Generate prompts using generic prompt templates based on dataset profile
+        visualization_dict = {
+            'title': visualization_idea.title,
+            'description': visualization_idea.description
+        }
+        system_message, user_message = chart_code_generation_prompt(
+            profile, 
+            visualization_dict, 
+            visualization_idea.used_columns
+        )
         
         # Use concise LLM configuration optimized for code generation
         model = get_concise_llm(

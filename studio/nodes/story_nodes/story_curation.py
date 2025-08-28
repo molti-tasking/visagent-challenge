@@ -1,8 +1,9 @@
-from langchain_core.messages import SystemMessage, HumanMessage
-
 from models import StoryIdea, Visualization, StoryPart, Story, ConciseStoryNarrative
 from helpers import get_concise_llm
 from validators import ConcisenessValidator
+from utils import get_dataset_file_path
+from utils.dataset_profiler import auto_profile_dataset
+from utils.generic_prompts import story_curation_prompt
 
 
 def story_curation_node(story_idea: StoryIdea, visualizations: list[Visualization]) -> Story:
@@ -18,39 +19,29 @@ def story_curation_node(story_idea: StoryIdea, visualizations: list[Visualizatio
             conclusion="No visualizations were successfully generated for this story."
         )
     
-    # Create concise visualization descriptions
-    viz_descriptions = "\n".join([
-        f"{i+1}. {v.title}"
-        for i, v in enumerate(valid_visualizations)
-    ])
+    # Profile the dataset to understand its characteristics
+    dataset_path = get_dataset_file_path()
+    try:
+        profile = auto_profile_dataset(dataset_path)
+        print(f"Profiling dataset for story curation: {profile.name}")
+    except Exception as e:
+        print(f"Error profiling dataset: {e}")
+        # Create minimal fallback profile
+        profile = type('FallbackProfile', (), {
+            'name': 'Dataset',
+            'rows': 1000,
+            'columns': 5,
+        })()
     
-    # System message: Role definition, behavioral constraints, output format rules
-    system_message = SystemMessage(content="""You are a concise data storytelling expert for IEEE VIS research.
-Role: Create brief, impactful narratives connecting visualizations.
-
-Constraints:
-- Maximum 25 words per visualization insight
-- Maximum 35 words per introduction/conclusion
-- Focus only on key patterns and trends
-- Use precise, data-driven language
-- Self-rate conciseness (7-10 expected)
-
-Output: JSON with length-validated fields only.""")
+    # Extract visualization titles for the generic prompt
+    visualization_titles = [v.title for v in valid_visualizations]
     
-    # User message: Specific task, input data, immediate instructions
-    user_message = HumanMessage(content=f"""Story: {story_idea.title}
-
-Visualizations:
-{viz_descriptions}
-
-Task: Generate concise narrative connecting these visualizations.
-Requirements:
-- Explain what each visualization reveals about the story topic
-- Connect insights across visualizations
-- Highlight the most significant findings
-- Target total narrative under 200 words
-
-Focus on quality over quantity - every word must add value.""")
+    # Generate prompts using generic prompt templates based on dataset profile
+    system_message, user_message = story_curation_prompt(
+        profile, 
+        story_idea.title, 
+        visualization_titles
+    )
 
     # Get narrative using concise LLM configuration
     try:
@@ -76,10 +67,12 @@ Focus on quality over quantity - every word must add value.""")
         )
         
         # Log validation results
-        print(f"Story curation conciseness score: {narrative.conciseness_score}/10")
         for field, result in validation_results.items():
             if isinstance(result, dict) and not result.get('is_valid', True):
                 print(f"WARNING: {field} - {result['message']}")
+            else:
+                print(f"Valid field: {field}")
+
         
     except Exception as e:
         print(f"Error with concise narrative generation: {e}")

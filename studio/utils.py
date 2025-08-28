@@ -25,6 +25,11 @@ def load_dataset_description_serialized(used_columns: list[str] | None, columns_
     return json.dumps(dataset_description, ensure_ascii=False, indent=4)
 
 
+def get_dataset_file_path() -> str:
+    """Get the path to the dataset CSV file. Change this to use a different dataset."""
+    return os.path.join(get_project_dir_path(), "dataset.csv")
+
+
 def load_chart_code_imports_serialized() -> str:
     chart_code_imports_file_path = os.path.join(get_project_dir_path(), "chart_code_imports.txt")
     with open(chart_code_imports_file_path, encoding="utf-8") as f:
