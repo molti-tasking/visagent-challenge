@@ -39,7 +39,8 @@ def evaluate_agent(agent: Any) -> None:
         collector.reset()  # Clear any previous metrics
         
         # Calculate dataset metrics
-        dataset_path = os.path.join(os.path.dirname(__file__), "dataset.csv")
+        from utils import get_dataset_file_path
+        dataset_path = get_dataset_file_path()
         if os.path.exists(dataset_path):
             dataset_metrics = calculate_dataset_metrics(dataset_path)
             collector.track_global("dataset_rows", dataset_metrics['rows'])
@@ -70,15 +71,6 @@ def evaluate_agent(agent: Any) -> None:
         
         # Save JSON report
         generate_json_report("metrics_output.json")
-        
-        # Print summary
-        report = collector.get_report()
-        global_metrics = report['global_metrics']
-        print("\n📈 Quick Summary:")
-        print(f"  • LLM Calls: {global_metrics['total_llm_completions']}")
-        print(f"  • Tokens Used: {global_metrics['total_tokens_consumed']:,}")
-        print(f"  • Stories Generated: {global_metrics['total_stories_generated']}")
-
 
 def main():
     agent_path = "agent.py"

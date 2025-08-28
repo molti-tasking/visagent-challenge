@@ -1,9 +1,11 @@
 from pydantic import BaseModel
-from langchain_core.messages import SystemMessage, HumanMessage
 
 from helpers import get_concise_llm
 from models import VisualizationIdea, StoryIdea
 from validators import ConcisenessValidator
+from utils import get_dataset_file_path
+from utils.dataset_profiler import auto_profile_dataset
+from utils.generic_prompts import visualization_ideas_prompt
 
 
 class VisualizationsIdeasContainer(BaseModel):
@@ -11,36 +13,28 @@ class VisualizationsIdeasContainer(BaseModel):
 
 
 def visualization_idea_generation_node(story_idea: StoryIdea, num_visualizations_ideas: int) -> list[VisualizationIdea]:
-
-    # System message: Role definition, behavioral constraints, output format rules
-    system_message = SystemMessage(content="""You are a data visualization expert for IEEE VIS publications analysis.
-Role: Design complementary charts that tell a data story efficiently.
-
-Constraints:
-- Titles under 8 words
-- Descriptions under 15 words
-- Use standard chart types (line, bar, scatter, heatmap)
-- Must be implementable with Plotly
-
-Output: JSON with concise, implementable visualization specs only.""")
     
-    # User message: Specific task, input data, immediate instructions
-    user_message = HumanMessage(content=f"""Story: {story_idea.title}
-
-Task: Design {num_visualizations_ideas} visualizations.
-
-Data: IEEE VIS papers (1990-2024) with citations, conferences, authors.
-Available: Year, Conference (SciVis/InfoVis/VAST/Vis), CitationCount_CrossRef, AuthorNames-Deduped
-
-Goal: Maximum insight with minimum complexity.
-
-Chart types to consider:
-- Time series: trends over years
-- Bar charts: category comparisons
-- Scatter plots: relationships
-- Heatmaps: multi-dimensional patterns
-
-Each visualization should answer one specific question about the story topic.""")
+    # Profile the dataset to understand its characteristics
+    dataset_path = get_dataset_file_path()
+    try:
+        profile = auto_profile_dataset(dataset_path)
+        print(f"Profiling dataset for visualization ideas: {profile.name}")
+    except Exception as e:
+        print(f"Error profiling dataset: {e}")
+        # Create minimal fallback profile
+        profile = type('FallbackProfile', (), {
+            'name': 'Dataset',
+            'rows': 1000,
+            'columns': 5,
+            'numeric_columns': ['value'],
+            'categorical_columns': ['category'],
+            'datetime_columns': [],
+            'text_columns': [],
+            'processing_complexity': 'standard'
+        })()
+    
+    # Generate prompts using generic prompt templates based on dataset profile
+    system_message, user_message = visualization_ideas_prompt(profile, story_idea.title, num_visualizations_ideas)
 
     try:
         # Use concise LLM configuration optimized for ideas
@@ -70,31 +64,43 @@ Each visualization should answer one specific question about the story topic."""
             if not desc_valid:
                 print(f"WARNING: Viz {i+1} description - {desc_msg}")
             
-            # Score conciseness
-            title_score = validator.score_conciseness(viz.title, f"viz_idea_{i}_title")
-            desc_score = validator.score_conciseness(viz.description, f"viz_idea_{i}_desc")
-            print(f"Viz {i+1} conciseness scores: title {title_score}/10, description {desc_score}/10")
-        
     except Exception as e:
         print(f"Error with concise visualization generation: {e}")
-        # Fallback to basic visualization ideas
-        fallback_ideas = [
-            VisualizationIdea(
-                title="Citation Trends Over Time",
-                description="Line chart showing citation patterns by year",
-                used_columns=["Year", "CitationCount_CrossRef"]
-            ),
-            VisualizationIdea(
-                title="Conference Paper Counts",
-                description="Bar chart comparing paper volumes by conference",
-                used_columns=["Conference", "Year"]
-            ),
-            VisualizationIdea(
-                title="Author Collaboration Patterns",
-                description="Scatter plot of authorship vs citations",
-                used_columns=["AuthorNames-Deduped", "CitationCount_CrossRef"]
-            )
-        ]
+        # Fallback to basic visualization ideas based on dataset profile
+        fallback_ideas = []
+        
+        # Create fallback ideas based on available column types
+        if profile.datetime_columns and profile.numeric_columns:
+            fallback_ideas.append(VisualizationIdea(
+                title="Time Series Analysis",
+                description="Trends over time in the data",
+                used_columns=profile.datetime_columns[:1] + profile.numeric_columns[:1]
+            ))
+        
+        if profile.categorical_columns and profile.numeric_columns:
+            fallback_ideas.append(VisualizationIdea(
+                title="Category Comparison",
+                description="Bar chart comparing categories",
+                used_columns=profile.categorical_columns[:1] + profile.numeric_columns[:1]
+            ))
+        
+        if len(profile.numeric_columns) >= 2:
+            fallback_ideas.append(VisualizationIdea(
+                title="Data Relationships",
+                description="Scatter plot showing correlations",
+                used_columns=profile.numeric_columns[:2]
+            ))
+        
+        # Default fallback if no suitable columns found
+        if not fallback_ideas:
+            available_columns = (profile.numeric_columns + profile.categorical_columns + 
+                               profile.datetime_columns + profile.text_columns)[:2]
+            fallback_ideas.append(VisualizationIdea(
+                title="Data Distribution",
+                description="Overview of data patterns",
+                used_columns=available_columns
+            ))
+        
         visualizations_ideas_container = VisualizationsIdeasContainer(
             visualizations_ideas=fallback_ideas[:num_visualizations_ideas]
         )

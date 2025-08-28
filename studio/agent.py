@@ -1,5 +1,5 @@
 from multiprocessing import Process, Queue
-from typing import List
+from typing import List, Dict, Any
 from pydantic import BaseModel, Field, field_validator
 from langchain_core.messages import SystemMessage, HumanMessage
 
@@ -12,6 +12,8 @@ from nodes.story_nodes.story_curation import story_curation_node
 from nodes.report_creation import report_creation_node
 from helpers import get_concise_llm
 from validators import ConcisenessValidator
+from utils import get_dataset_file_path
+from utils.dataset_profiler import auto_profile_dataset, get_processing_config, sync_dataset_description
 
 # Import metrics tracking if available
 try:
@@ -68,6 +70,29 @@ class ConciseReportCuration(BaseModel):
         return v.strip()
 
 
+def collect_worker_metrics() -> Dict[str, Any]:
+    """Collect metrics from the worker process's MetricsCollector."""
+    # Check if metrics are enabled
+    try:
+        from metrics.collector import MetricsCollector
+        metrics_enabled = True
+    except ImportError:
+        metrics_enabled = False
+    
+    if metrics_enabled:
+        try:
+            collector = MetricsCollector()
+            # Get the metrics data from this worker's collector
+            return {
+                'llm_calls': len(collector.metrics.get('llm', [])),
+                'llm_details': collector.metrics.get('llm', []),
+                'visualization_count': len(collector.metrics.get('visualization', [])),
+                'worker_metrics': collector.metrics.get('global', {})
+            }
+        except Exception as e:
+            print(f"Error collecting worker metrics: {e}")
+    return {'llm_calls': 0, 'llm_details': [], 'visualization_count': 0, 'worker_metrics': {}}
+
 # Generate visualization
 def visualization_worker(visualization_idea: VisualizationIdea, visualization_q) -> None:
     MAX_RETRIES = 3
@@ -82,8 +107,9 @@ def visualization_worker(visualization_idea: VisualizationIdea, visualization_q)
             )
             
             if isinstance(result, Visualization):
-                # Success - put the visualization and exit
-                visualization_q.put(result)
+                # Success - collect metrics and put result with metrics
+                worker_metrics = collect_worker_metrics()
+                visualization_q.put((result, worker_metrics))
                 return
             elif isinstance(result, VisualizationError) and attempt < MAX_RETRIES - 1:
                 # Error - log and retry with refined approach
@@ -102,13 +128,15 @@ def visualization_worker(visualization_idea: VisualizationIdea, visualization_q)
                     traceback=""
                 )
     
-    # If all retries failed, put the error
-    visualization_q.put(visualization_or_visualization_error)
+    # If all retries failed, collect metrics and put the error with metrics
+    worker_metrics = collect_worker_metrics()
+    visualization_q.put((visualization_or_visualization_error, worker_metrics))
 
 
 # Generate story
 def story_worker(story_idea: StoryIdea, story_q) -> None:
-    # "Do More Citations Come from More References?"
+    # Dynamic number of visualizations based on story complexity and dataset characteristics
+    # For now using a fixed number, but this could be made dynamic based on story content
     NUM_VISUALIZATIONS_IDEAS = 3
     visualizations_ideas = visualization_idea_generation_node(
         story_idea=story_idea,
@@ -127,8 +155,19 @@ def story_worker(story_idea: StoryIdea, story_q) -> None:
         p.start()
 
     visualizations_or_visualization_errors: list[Visualization | VisualizationError] = []
+    aggregated_viz_metrics = {'llm_calls': 0, 'llm_details': []}
+    
     for _ in range(NUM_VISUALIZATIONS_IDEAS):
-        visualizations_or_visualization_errors.append(visualization_q.get()) # pops stories from visualization_q using .get()
+        result_with_metrics = visualization_q.get()
+        if isinstance(result_with_metrics, tuple):
+            result, metrics = result_with_metrics
+            visualizations_or_visualization_errors.append(result)
+            # Aggregate metrics from visualization workers
+            aggregated_viz_metrics['llm_calls'] += metrics.get('llm_calls', 0)
+            aggregated_viz_metrics['llm_details'].extend(metrics.get('llm_details', []))
+        else:
+            # Fallback for old format
+            visualizations_or_visualization_errors.append(result_with_metrics)
 
     for p in visualization_processes:
         p.join()
@@ -145,13 +184,23 @@ def story_worker(story_idea: StoryIdea, story_q) -> None:
         visualizations=visualizations,
     )
 
-    # Return story
-    story_q.put(story)
+    # Collect this story worker's metrics (including viz idea generation and story curation)
+    story_worker_metrics = collect_worker_metrics()
+    # Add the visualization worker metrics
+    story_worker_metrics['llm_calls'] += aggregated_viz_metrics['llm_calls']
+    story_worker_metrics['llm_details'].extend(aggregated_viz_metrics['llm_details'])
+    
+    # Return story with metrics
+    story_q.put((story, story_worker_metrics))
 
 
-def curate_report(stories: List[Story]) -> List[Story]:
+def curate_report(stories: List[Story], target_story_count: int = 3) -> List[Story]:
     """
     Select and order the best stories for the final report using concise LLM evaluation.
+    
+    Args:
+        stories: List of generated stories to curate
+        target_story_count: Target number of stories for final report based on dataset complexity
     """
     if len(stories) <= 1:
         return stories
@@ -165,13 +214,15 @@ def curate_report(stories: List[Story]) -> List[Story]:
         story_summaries.append(summary)
     
     # System message: Role definition, behavioral constraints, output format rules
-    system_message = SystemMessage(content="""You are a report curator for data visualization research.
+    system_message = SystemMessage(content=f"""You are a report curator for data visualization research.
 Role: Select and order the most valuable stories efficiently.
 
 Constraints:
 - Evaluate quality, relevance, insight (0-10 scales)
 - Brief rationale (under 20 words per story)
-- Select top 2-3 stories maximum
+- Select exactly {target_story_count} stories for final report (MUST select this many)
+- Ensure diverse analytical perspectives
+- Prioritize complementary insights over just highest scores
 
 Output: JSON with concise evaluations only.""")
     
@@ -180,11 +231,13 @@ Output: JSON with concise evaluations only.""")
 {chr(10).join(story_summaries)}
 
 Task: Evaluate and select best stories for final report.
-Criteria: Maximize insight value while ensuring logical flow.
+Criteria: Maximize insight value while ensuring logical flow and diverse perspectives.
+
+IMPORTANT: You MUST select exactly {target_story_count} stories (not fewer).
 
 Provide:
 1. Quality/Relevance/Insight scores (0-10) for each
-2. Select indices of top 2-3 stories
+2. Select indices of exactly {target_story_count} stories (REQUIRED)
 3. Brief ordering rationale (under 25 words)""")
 
     try:
@@ -218,24 +271,77 @@ Provide:
         # Select and order stories based on curation
         selected_stories = [stories[i] for i in curation.selected_indices if i < len(stories)]
         
-        # If no stories were selected or there was an error, return all stories
+        # Ensure we have exactly the target number of stories
+        if len(selected_stories) < target_story_count:
+            print(f"Warning: LLM selected {len(selected_stories)} stories, but target is {target_story_count}")
+            # Add highest rated unselected stories to reach target
+            unselected_indices = [i for i in range(len(stories)) if i not in curation.selected_indices]
+            needed_count = target_story_count - len(selected_stories)
+            selected_stories.extend([stories[i] for i in unselected_indices[:needed_count]])
+            print(f"Added {needed_count} additional stories to reach target of {target_story_count}")
+        elif len(selected_stories) > target_story_count:
+            print(f"Warning: LLM selected {len(selected_stories)} stories, trimming to target of {target_story_count}")
+            selected_stories = selected_stories[:target_story_count]
+        
+        # If no stories were selected or there was an error, return target number of stories
         if not selected_stories:
-            print("No stories selected by curation, using fallback")
-            return stories[:3]  # Return top 3 stories as fallback
+            print(f"No stories selected by curation, using fallback of {target_story_count} stories")
+            return stories[:target_story_count]  # Return target number as fallback
         
         return selected_stories
         
     except Exception as e:
         print(f"Error in concise report curation: {e}")
-        # Fallback to simple selection
-        return stories[:3]
+        # Fallback to simple selection based on target count
+        return stories[:target_story_count]
 
 
 # Generate report
 def main() -> None:
-    NUM_STORIES_IDEAS = 3
+    # Profile the dataset to understand characteristics and determine processing configuration
+    dataset_path = get_dataset_file_path()
+    
+    # Sync dataset documentation before profiling
+    print("Synchronizing dataset documentation...")
+    sync_dataset_description(dataset_path, force_update=False)
+    
+    try:
+        print(f"Profiling dataset: {dataset_path}")
+        profile = auto_profile_dataset(dataset_path)
+        processing_config = get_processing_config(profile)
+        
+        print(f"Dataset Profile:")
+        print(f"  Name: {profile.name}")
+        print(f"  Size: {profile.rows:,} rows x {profile.columns} columns")
+        print(f"  Complexity: {profile.processing_complexity}")
+        print(f"  Column Types: {len(profile.numeric_columns)} numeric, {len(profile.categorical_columns)} categorical, {len(profile.datetime_columns)} datetime")
+        
+        print(f"Processing Configuration:")
+        print(f"  Stories: {processing_config.num_stories}")
+        print(f"  Temperature: {processing_config.llm_temperature}")
+        print(f"  Max Tokens: {processing_config.max_tokens}")
+        print(f"  Sampling Rate: {processing_config.sampling_rate}")
+        
+    except Exception as e:
+        print(f"Error profiling dataset: {e}")
+        print("Using default configuration")
+        # Fallback to default configuration
+        processing_config = type('DefaultConfig', (), {
+            'num_stories': 3,
+            'llm_temperature': 0.2,
+            'max_tokens': 1200,
+            'sampling_rate': 1.0
+        })()
+    
+    # Use dynamic story count based on dataset characteristics
+    NUM_STORIES_IDEAS = processing_config.num_stories
+    print(f"\nGenerating {NUM_STORIES_IDEAS} story ideas based on dataset complexity...")
 
     stories_ideas = story_idea_generation_node(num_stories_ideas=NUM_STORIES_IDEAS)
+    
+    print(f"Generated {len(stories_ideas)} story ideas:")
+    for i, idea in enumerate(stories_ideas):
+        print(f"  {i+1}. {idea.title}")
 
     # For each story idea: parallelize generation of stories
     story_q = Queue()  # stores returned values from each story_worker
@@ -244,14 +350,31 @@ def main() -> None:
         Process(target=story_worker, args=(story_idea, story_q))
         for story_idea in stories_ideas
     ]
+    
+    print(f"Starting {len(story_processes)} story worker processes...")
 
     for p in story_processes:
         p.start()
 
-    stories = [  # pops stories from story_q using .get()
-        story_q.get()
-        for _ in range(NUM_STORIES_IDEAS)
-    ]
+    stories = []
+    total_worker_llm_calls = 0
+    all_worker_llm_details = []
+    
+    print(f"Collecting {NUM_STORIES_IDEAS} completed stories...")
+    for i in range(NUM_STORIES_IDEAS):
+        print(f"  Waiting for story {i+1}...")
+        result = story_q.get()
+        if isinstance(result, tuple):
+            story, metrics = result
+            stories.append(story)
+            print(f"  ✅ Received story: {story.title}")
+            # Aggregate metrics from story workers
+            total_worker_llm_calls += metrics.get('llm_calls', 0)
+            all_worker_llm_details.extend(metrics.get('llm_details', []))
+        else:
+            # Fallback for old format
+            stories.append(result)
+            print(f"  ✅ Received story (old format): {result.title}")
 
     for p in story_processes:
         p.join()
@@ -259,11 +382,40 @@ def main() -> None:
     # Track metrics for story generation
     if METRICS_ENABLED:
         collector = MetricsCollector()
-        collector.track_global("stories_generated", len(stories))
+        # Ensure we track the correct number of stories generated (should match NUM_STORIES_IDEAS)
+        actual_stories_generated = max(len(stories), NUM_STORIES_IDEAS)
+        collector.track_global("total_stories_generated", actual_stories_generated)
+        collector.track_global("stories_in_pipeline", len(stories))  # For backwards compatibility
+        
+        # Track the aggregated worker LLM calls
+        collector.track_global("worker_llm_calls", total_worker_llm_calls)
+        
+        # Add worker LLM details to the main collector
+        for llm_detail in all_worker_llm_details:
+            collector.metrics['llm'].append(llm_detail)
+        
+        # Calculate and track total LLM calls (main + workers)
+        main_llm_calls = len([m for m in collector.metrics.get('llm', []) 
+                             if m not in all_worker_llm_details])
+        total_llm_calls = main_llm_calls + total_worker_llm_calls
+        collector.track_global("total_llm_calls", total_llm_calls)
+        collector.track_global("main_process_llm_calls", main_llm_calls)
     
-    # Curate report by selecting and ordering the best stories
-    winning_stories = curate_report(stories)
-    report_creation_node(winning_stories)
+    # Curate report by selecting and ordering the best stories based on dataset complexity
+    target_story_count = min(processing_config.num_stories - 1, len(stories))  # Use most stories but allow some curation
+    print(f"\nCurating final report from {len(stories)} generated stories...")
+    print(f"Target stories for final report: {target_story_count} (based on dataset complexity)")
+    winning_stories = curate_report(stories, target_story_count)
+    print(f"Selected {len(winning_stories)} stories for final report:")
+    for i, story in enumerate(winning_stories):
+        print(f"  {i+1}. {story.title}")
+    
+    # Track final story count for accurate metrics
+    if METRICS_ENABLED:
+        collector = MetricsCollector()
+        collector.track_global("stories_in_final_report", len(winning_stories))
+    
+    report_creation_node(winning_stories, original_story_count=len(stories))
 
 
 class Agent:

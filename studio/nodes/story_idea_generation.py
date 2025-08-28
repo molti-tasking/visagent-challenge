@@ -1,9 +1,11 @@
 from pydantic import BaseModel
-from langchain_core.messages import SystemMessage, HumanMessage
 
 from helpers import get_concise_llm
 from models import StoryIdea
 from validators import ConcisenessValidator
+from utils import get_dataset_file_path
+from utils.dataset_profiler import auto_profile_dataset
+from utils.generic_prompts import story_ideas_prompt
 
 
 class StoriesIdeasContainer(BaseModel):
@@ -12,35 +14,30 @@ class StoriesIdeasContainer(BaseModel):
 
 def story_idea_generation_node(num_stories_ideas: int) -> list[StoryIdea]:
     print("story_idea_generation_node")
-
-    # System message: Role definition, behavioral constraints, output format rules
-    system_message = SystemMessage(content="""You are a data analysis expert for IEEE VIS publications (1990-2024).
-Role: Generate focused research questions about visualization publication trends.
-
-Constraints:
-- Each story title must be under 10 words
-- Stories must be actionable through data analysis
-- Focus on research trends, collaboration, impact, emerging topics
-
-Output: JSON with concise, implementable story titles only.""")
     
-    # User message: Specific task, input data, immediate instructions
-    user_message = HumanMessage(content=f"""Dataset: IEEE VIS papers with citations, awards, authorship, conference data.
-
-Task: Generate {num_stories_ideas} distinct story ideas.
-
-Requirements:
-- Reveal specific insights about visualization research community
-- Ensure diverse analytical approaches
-- Each story should have clear beginning, middle, conclusion potential
-
-Examples of good story titles:
-- "Citation Patterns Reveal Emerging Research Areas"
-- "Cross-Conference Collaboration Trends Since 2000"
-- "Award-Winning Papers: What Makes Them Special"
-
-Generate {num_stories_ideas} similar focused, actionable story titles.""")
-
+    # Profile the dataset to understand its characteristics
+    dataset_path = get_dataset_file_path()
+    try:
+        profile = auto_profile_dataset(dataset_path)
+        print(f"Dataset profiled: {profile.name} - {profile.rows:,} rows, {profile.columns} columns")
+    except Exception as e:
+        print(f"Error profiling dataset: {e}")
+        # Create minimal fallback profile
+        profile = type('FallbackProfile', (), {
+            'name': 'Dataset',
+            'rows': 1000,
+            'columns': 5,
+            'numeric_columns': [],
+            'categorical_columns': [],
+            'datetime_columns': [],
+            'text_columns': [],
+            'processing_complexity': 'standard',
+            'suggested_story_types': ['statistical_summary', 'data_exploration']
+        })()
+    
+    # Generate prompts using generic prompt templates based on dataset profile
+    system_message, user_message = story_ideas_prompt(profile, num_stories_ideas)
+    
     try:
         # Use concise LLM configuration optimized for ideas
         stories_ideas_container = get_concise_llm(
@@ -50,6 +47,8 @@ Generate {num_stories_ideas} similar focused, actionable story titles.""")
         ).with_structured_output(StoriesIdeasContainer).invoke([
             system_message, user_message
         ])
+
+        print(f"Generated stories: {stories_ideas_container.stories_ideas}")
         
         # Validate story titles for conciseness
         validator = ConcisenessValidator()
@@ -59,18 +58,14 @@ Generate {num_stories_ideas} similar focused, actionable story titles.""")
             )
             if not is_valid:
                 print(f"WARNING: Story {i+1} title - {message}")
-            
-            # Score conciseness
-            score = validator.score_conciseness(story.title, f"story_idea_{i}")
-            print(f"Story {i+1} conciseness score: {score}/10")
         
     except Exception as e:
         print(f"Error with concise story generation: {e}")
-        # Fallback to basic story ideas
+        # Fallback to basic story ideas based on dataset profile
         fallback_titles = [
-            "VIS Citation Trends Over Time",
-            "Conference Collaboration Patterns",
-            "Impact of Award-Winning Papers"
+            f"Data Trends in {profile.name}",
+            f"Patterns and Relationships Analysis",
+            f"Key Insights from {profile.name}"
         ]
         stories_ideas_container = StoriesIdeasContainer(
             stories_ideas=[StoryIdea(title=title) for title in fallback_titles[:num_stories_ideas]]

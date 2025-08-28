@@ -1,6 +1,6 @@
 import pytest
 import plotly.graph_objects as go
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import patch, MagicMock
 import sys
 import os
 
@@ -170,7 +170,7 @@ def test_global_metrics_calculation():
     collector.track_global("dataset_rows", 1000)
     collector.track_global("dataset_columns", 20)
     collector.track_global("dataset_size_bytes", 50000)
-    collector.track_global("stories_generated", 3)
+    collector.track_global("total_stories_generated", 3)
     
     # Add visualization metrics
     collector.track_visualization("v1", "Chart 1", [], 100, "scatter", 1.0, True)

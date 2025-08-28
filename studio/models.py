@@ -63,9 +63,6 @@ class ConciseStoryNarrative(BaseModel):
         ..., description="List of concise visualization narratives"
     )
     conclusion: str = Field(..., max_length=250, description="Story conclusion (max 250 chars)")
-    conciseness_score: int = Field(
-        default=7, ge=1, le=10, description="Self-rated conciseness score (1-10)"
-    )
     
     @field_validator('introduction', 'conclusion')
     @classmethod

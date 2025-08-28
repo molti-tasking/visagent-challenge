@@ -53,47 +53,6 @@ class ConcisenessValidator:
             return False, f"Text too long: {word_count} words (max {max_words})"
         return True, "Length acceptable"
     
-    def score_conciseness(self, text: str, node_name: str) -> float:
-        """
-        Score text conciseness from 0-10, integrated with metrics tracking.
-        
-        Args:
-            text: Text to score
-            node_name: Node name for metrics tracking
-            
-        Returns:
-            Conciseness score (0-10, higher is more concise)
-        """
-        if not text.strip():
-            return 0.0
-        
-        word_count = len(text.split())
-        char_count = len(text)
-        
-        # Scoring algorithm based on word density and clarity
-        avg_word_length = char_count / word_count if word_count > 0 else 0
-        
-        # Prefer concise, clear language (around 4-5 chars per word optimal)
-        density_score = min(10, max(0, 10 - abs(avg_word_length - 4.5)))
-        
-        # Penalize excessive length with diminishing returns
-        if word_count <= 30:
-            length_score = 10  # Optimal range
-        elif word_count <= 50:
-            length_score = 10 - ((word_count - 30) * 0.2)  # Gradual penalty
-        else:
-            length_score = max(0, 6 - ((word_count - 50) * 0.1))  # Steeper penalty
-        
-        # Combined score
-        conciseness_score = round((density_score + length_score) / 2, 1)
-        
-        # Track in existing metrics system
-        if self.collector:
-            self.collector.track_global(f'{node_name}_conciseness_score', conciseness_score)
-            self.collector.track_global(f'{node_name}_avg_word_length', avg_word_length)
-        
-        return conciseness_score
-    
     def validate_structured_output(self, structured_data: dict, node_name: str, field_constraints: dict = None) -> dict:
         """
         Validate structured output fields for conciseness.
@@ -115,15 +74,11 @@ class ConcisenessValidator:
                 is_valid, message = self.validate_text_length(
                     value, f"{node_name}_{field_name}", max_words
                 )
-                conciseness_score = self.score_conciseness(
-                    value, f"{node_name}_{field_name}"
-                )
-                
+
                 results[field_name] = {
                     'is_valid': is_valid,
                     'message': message,
                     'word_count': len(value.split()),
-                    'conciseness_score': conciseness_score,
                     'max_words': max_words
                 }
             elif isinstance(value, list):
@@ -179,7 +134,7 @@ class ConcisenessValidator:
         for key, value in global_metrics.items():
             if node_name is None or key.startswith(f'{node_name}_'):
                 if any(metric_type in key for metric_type in [
-                    'word_count', 'char_count', 'conciseness_score', 
+                    'word_count', 'char_count',
                     'meets_length_constraint', 'validation_success_rate'
                 ]):
                     summary[key] = value
@@ -225,11 +180,6 @@ class ConcisenessValidator:
             if char_count is not None:
                 print(f"  Character Count: {char_count}")
             
-            # Conciseness score
-            conciseness = metrics.get('conciseness_score')
-            if conciseness is not None:
-                print(f"  Conciseness Score: {conciseness}/10")
-            
             # Constraint compliance
             meets_constraint = metrics.get('meets_length_constraint')
             if meets_constraint is not None:
@@ -247,9 +197,3 @@ def validate_text(text: str, node_name: str, max_words: int = 50) -> tuple[bool,
     """Convenience function for text validation."""
     validator = ConcisenessValidator()
     return validator.validate_text_length(text, node_name, max_words)
-
-
-def score_text_conciseness(text: str, node_name: str) -> float:
-    """Convenience function for conciseness scoring."""
-    validator = ConcisenessValidator()
-    return validator.score_conciseness(text, node_name)

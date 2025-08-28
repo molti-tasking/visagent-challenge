@@ -102,18 +102,30 @@ class MetricsCollector:
 
             total_tokens = sum(m['total_tokens'] for m in llm_metrics)
             
-            runtime = time.time() - self.metrics['start_time']
+            runtime_from_tracking = self.metrics['global'].get('total_runtime_seconds')
+            if runtime_from_tracking is not None:
+                # Use the runtime set by the tracking system if available
+                runtime = runtime_from_tracking
+            else:
+                # Fall back to calculating from start time
+                runtime = time.time() - self.metrics['start_time']
             
-            return {
+            # Start with all tracked global metrics
+            result = self.metrics['global'].copy()
+            
+            # Override with calculated metrics that should always be computed
+            result.update({
                 'dataset_rows': self.metrics['global'].get('dataset_rows', 0),
                 'dataset_columns': self.metrics['global'].get('dataset_columns', 0),
                 'dataset_size_bytes': self.metrics['global'].get('dataset_size_bytes', 0),
                 'total_runtime_seconds': runtime,
-                'total_stories_generated': self.metrics['global'].get('stories_generated', 0),
+                'total_stories_generated': self.metrics['global'].get('total_stories_generated', 0),
                 'total_llm_completions': len(llm_metrics),
                 'total_tokens_consumed': total_tokens,
                 'timestamp': datetime.now().isoformat()
-            }
+            })
+            
+            return result
     
     def get_report(self) -> Dict:
         """Get a complete performance report."""
