@@ -14,7 +14,7 @@ from helpers import get_concise_llm
 from validators import ConcisenessValidator
 from utils import get_dataset_file_path
 from utils.dataset_profiler import auto_profile_dataset, get_processing_config, sync_dataset_description
-from utils.generic_prompts import chart_analysis_generation_prompt # MOVE
+from utils.generic_prompts import chart_analysis_generation_prompt # MOVE (SEE TODO BELOW)
 
 # Import metrics tracking if available
 try:
@@ -96,7 +96,7 @@ def collect_worker_metrics() -> Dict[str, Any]:
 
 def generate_analysis_from_visualization(visualization: Visualization) -> str:
     """Generate insightful analysis text based on the visualization content."""
-    # TODO: MOVE OUT TO A DEDICATED NODE, ADD TRY CATCH, METRICS TRACKING, ETC.
+    # TODO: MOVE OUT TO A DEDICATED NODE, ADD DATA POINTS THRESHOLD AND IMPLEMENT HEURISTICS FOR ANALYSIS, ADD TRY CATCH, METRICS TRACKING, ETC.
     system_message, user_message = chart_analysis_generation_prompt(
         visualization.title, 
         visualization.caption, 
