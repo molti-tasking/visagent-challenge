@@ -207,6 +207,7 @@ Bar Chart Only Specifics:
 - Descending order for bars (highest value at top/left).
 Write code to rotate horizontal axis ticks by 30 degrees if horizontal axis label text exceeds 10 characters.
 Limit the number of legend categories to no more than 10 to maintain readability. Pick top 10 categories by frequency if needed or aggregate data.
+Use a maximum of 3 decimal places. If more exist, round.
 If the independent variable is of continuous nature (like years), use line graph.
 """)
     
