@@ -7,7 +7,6 @@ from typing import List, Dict, Any
 from langchain_core.messages import SystemMessage, HumanMessage
 from .dataset_profiler import DatasetProfile
 
-
 def story_ideas_prompt(profile: DatasetProfile, num_stories: int) -> tuple[SystemMessage, HumanMessage]:
     """Generate story idea prompts based on discovered data patterns."""
     
@@ -98,7 +97,7 @@ Role: Design complementary visualizations that tell a data story efficiently.
 Constraints:
 - Titles under 8 words
 - Descriptions under 15 words  
-- Use standard chart types (line, bar, scatter, heatmap, box plot)
+- Use standard chart types (line, bar, scatter, heatmap, box plot, bubble charts, parallel coordinates)
 - Must be implementable with Plotly
 - Only use columns that actually exist in the dataset
 
@@ -185,7 +184,31 @@ def visualize(df: pd.DataFrame) -> tuple[str, go.Figure]:
     # your implementation here
     return title, fig
 
-Generate clean, working Plotly code that creates an insightful visualization using only the specified columns.""")
+Generate clean, working Plotly code that creates an insightful visualization using only the specified columns.
+
+Chart style rules:
+Layout
+- Use a clean, white background.
+Fonts
+- Font: Arial, sans-serif.
+- Title text size must be 20
+- Text size must be at least 14
+- Center title horizontally at the top.
+Colors
+- Font color must be black
+- Use this specific color palette: ["#FBB4AE","#B3CDE3","#CCEBC5","#DECBE4","#FED9A6","#FFFFCC","#E5D8BD","#FDDAEC","#F2F2F2"].
+- Solid colors, no borders around bars/markers. 
+- Use varying patterns for bars/markers (stripes, dots, etc.) if colors are similar.
+- Opacity = 1 (fully solid).
+Legend
+- Place legend below the chart, centered, in horizontal orientation.
+- No border.
+Bar Chart Only Specifics:
+- Descending order for bars (highest value at top/left).
+Write code to rotate horizontal axis ticks by 30 degrees if horizontal axis label text exceeds 10 characters.
+Limit the number of legend categories to no more than 10 to maintain readability. Pick top 10 categories by frequency if needed or aggregate data.
+If the independent variable is of continuous nature (like years), use line graph.
+""")
     
     return system_message, user_message
 
