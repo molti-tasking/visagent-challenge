@@ -199,7 +199,7 @@ Colors
 - Use this specific color palette: ["#FBB4AE","#B3CDE3","#CCEBC5","#DECBE4","#FED9A6","#FFFFCC","#E5D8BD","#FDDAEC","#F2F2F2"].
 - Solid colors, no borders around bars/markers. 
 - Use varying patterns for bars/markers (stripes, dots, etc.) if colors are similar.
-- Opacity = 1 (fully solid).
+- Opacity = 1 (fully solid). Exception: scatterplots must use opacity=0.7.
 Legend
 - Place legend below the chart, centered, in horizontal orientation.
 - No border.
