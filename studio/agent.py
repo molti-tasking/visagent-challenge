@@ -14,6 +14,7 @@ from helpers import get_concise_llm
 from validators import ConcisenessValidator
 from utils import get_dataset_file_path
 from utils.dataset_profiler import auto_profile_dataset, get_processing_config, sync_dataset_description
+from utils.generic_prompts import chart_analysis_generation_prompt # MOVE
 
 # Import metrics tracking if available
 try:
@@ -93,6 +94,24 @@ def collect_worker_metrics() -> Dict[str, Any]:
             print(f"Error collecting worker metrics: {e}")
     return {'llm_calls': 0, 'llm_details': [], 'visualization_count': 0, 'worker_metrics': {}}
 
+def generate_analysis_from_visualization(visualization: Visualization) -> str:
+    """Generate insightful analysis text based on the visualization content."""
+    # TODO: MOVE OUT TO A DEDICATED NODE, ADD TRY CATCH, METRICS TRACKING, ETC.
+    system_message, user_message = chart_analysis_generation_prompt(
+        visualization.title, 
+        visualization.caption, 
+        visualization.figure
+    )
+
+    # Use concise LLM configuration optimized for analysis generation
+    model = get_concise_llm(
+        node_name="chart_analysis_generation", 
+        text_type="analysis",  # Moderate token limit and temperature for analysis
+        max_words=150  # Allow sufficient words for meaningful analysis
+    )
+
+    return model.invoke([system_message, user_message]).content
+        
 # Generate visualization
 def visualization_worker(visualization_idea: VisualizationIdea, visualization_q) -> None:
     MAX_RETRIES = 3
@@ -109,7 +128,10 @@ def visualization_worker(visualization_idea: VisualizationIdea, visualization_q)
             if isinstance(result, Visualization):
                 # Success - collect metrics and put result with metrics
                 worker_metrics = collect_worker_metrics()
-                visualization_q.put((result, worker_metrics))
+
+                # GENERATE INSIGHTFUL ANALYSIS USING VISUALIZATION
+                visualization_analysis = generate_analysis_from_visualization(result)
+                visualization_q.put((result, visualization_analysis, worker_metrics))
                 return
             elif isinstance(result, VisualizationError) and attempt < MAX_RETRIES - 1:
                 # Error - log and retry with refined approach
@@ -154,28 +176,29 @@ def story_worker(story_idea: StoryIdea, story_q) -> None:
     for p in visualization_processes:
         p.start()
 
-    visualizations_or_visualization_errors: list[Visualization | VisualizationError] = []
+    visualizations_or_visualization_errors: list[tuple[Visualization, str, dict[str, Any]] | VisualizationError] = []
     aggregated_viz_metrics = {'llm_calls': 0, 'llm_details': []}
     
     for _ in range(NUM_VISUALIZATIONS_IDEAS):
-        result_with_metrics = visualization_q.get()
-        if isinstance(result_with_metrics, tuple):
-            result, metrics = result_with_metrics
-            visualizations_or_visualization_errors.append(result)
+        result_with_analysis_and_metrics = visualization_q.get()
+        if isinstance(result_with_analysis_and_metrics, tuple):
+            print("\nTUPLE TUPLE TUPLE TUPLE!!!!!!!!!!\n")
+            result, visualization_analysis, metrics = result_with_analysis_and_metrics
+            visualizations_or_visualization_errors.append((result, visualization_analysis))
             # Aggregate metrics from visualization workers
             aggregated_viz_metrics['llm_calls'] += metrics.get('llm_calls', 0)
             aggregated_viz_metrics['llm_details'].extend(metrics.get('llm_details', []))
         else:
-            # Fallback for old format
-            visualizations_or_visualization_errors.append(result_with_metrics)
+            # VisualizationError
+            visualizations_or_visualization_errors.append(result_with_analysis_and_metrics)
 
     for p in visualization_processes:
         p.join()
 
     visualizations = [  
-        visualization_or_visualization_error
-        for visualization_or_visualization_error in visualizations_or_visualization_errors
-        if isinstance(visualization_or_visualization_error, Visualization)
+        item
+        for item in visualizations_or_visualization_errors
+        if isinstance(item, tuple)
     ]
 
     # Curate finalized story section using visualizations
@@ -209,7 +232,7 @@ def curate_report(stories: List[Story], target_story_count: int = 3) -> List[Sto
     story_summaries = []
     for i, story in enumerate(stories):
         num_viz = len(story.parts)
-        conclusion_preview = story.conclusion[:100] + "..." if len(story.conclusion) > 100 else story.conclusion
+        conclusion_preview = story.conclusion[:1000] + "..." if len(story.conclusion) > 1000 else story.conclusion
         summary = f"{i+1}. {story.title} ({num_viz} viz) - {conclusion_preview}"
         story_summaries.append(summary)
     
