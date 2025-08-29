@@ -198,13 +198,16 @@ Colors
 - Font color must be black
 - Use this specific color palette: ["#FBB4AE","#B3CDE3","#CCEBC5","#DECBE4","#FED9A6","#FFFFCC","#E5D8BD","#FDDAEC","#F2F2F2"].
 - Solid colors, no borders around bars/markers. 
-- Use varying patterns for bars/markers (stripes, dots, etc.) if colors are similar.
+- For bar charts with similar colors, use patterns from this exact list only: ['/', '\\', 'x', '-', '|', '+', '.']
+- IMPORTANT: marker.pattern.shape must be a single string from the above list, not a concatenated string or list
 - Opacity = 1 (fully solid). Exception: scatterplots must use opacity=0.7.
 Legend
 - Place legend below the chart, centered, in horizontal orientation.
 - No border.
 Bar Chart Only Specifics:
 - Descending order for bars (highest value at top/left).
+- If using pattern shapes, apply them correctly: marker_pattern_shape='/' (not marker.pattern.shape)
+- Each trace can have only ONE pattern shape from: ['/', '\\', 'x', '-', '|', '+', '.']
 Write code to rotate horizontal axis ticks by 30 degrees if horizontal axis label text exceeds 10 characters.
 Limit the number of legend categories to no more than 10 to maintain readability. Pick top 10 categories by frequency if needed or aggregate data.
 Use a maximum of 3 decimal places. If more exist, round.
