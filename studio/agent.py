@@ -14,7 +14,7 @@ from helpers import get_concise_llm
 from validators import ConcisenessValidator
 from utils import get_dataset_file_path
 from utils.dataset_profiler import auto_profile_dataset, get_processing_config, sync_dataset_description
-from utils.generic_prompts import chart_analysis_generation_prompt # MOVE
+from utils.generic_prompts import chart_analysis_generation_prompt # MOVE (SEE TODO BELOW)
 
 # Import metrics tracking if available
 try:
@@ -96,7 +96,7 @@ def collect_worker_metrics() -> Dict[str, Any]:
 
 def generate_analysis_from_visualization(visualization: Visualization) -> str:
     """Generate insightful analysis text based on the visualization content."""
-    # TODO: MOVE OUT TO A DEDICATED NODE, ADD TRY CATCH, METRICS TRACKING, ETC.
+    # TODO: MOVE OUT TO A DEDICATED NODE, ADD DATA POINTS THRESHOLD AND IMPLEMENT HEURISTICS FOR ANALYSIS, ADD TRY CATCH, METRICS TRACKING, ETC.
     system_message, user_message = chart_analysis_generation_prompt(
         visualization.title, 
         visualization.caption, 
@@ -182,7 +182,6 @@ def story_worker(story_idea: StoryIdea, story_q) -> None:
     for _ in range(NUM_VISUALIZATIONS_IDEAS):
         result_with_analysis_and_metrics = visualization_q.get()
         if isinstance(result_with_analysis_and_metrics, tuple):
-            print("\nTUPLE TUPLE TUPLE TUPLE!!!!!!!!!!\n")
             result, visualization_analysis, metrics = result_with_analysis_and_metrics
             visualizations_or_visualization_errors.append((result, visualization_analysis))
             # Aggregate metrics from visualization workers
