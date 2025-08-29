@@ -181,7 +181,7 @@ def get_concise_llm(node_name: str = "concise", text_type: str = "narrative", ma
     """
     # Parameter presets optimized for conciseness
     presets = {
-        'narrative': {'temperature': 0.3, 'max_tokens': 300},
+        'narrative': {'temperature': 0.3, 'max_tokens': 7000},
         'ideas': {'temperature': 0.2, 'max_tokens': 200},
         'code': {'temperature': 0.1, 'max_tokens': 800},
         'evaluation': {'temperature': 0.1, 'max_tokens': 400}

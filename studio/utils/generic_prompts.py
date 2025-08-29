@@ -207,49 +207,64 @@ Bar Chart Only Specifics:
 - Descending order for bars (highest value at top/left).
 Write code to rotate horizontal axis ticks by 30 degrees if horizontal axis label text exceeds 10 characters.
 Limit the number of legend categories to no more than 10 to maintain readability. Pick top 10 categories by frequency if needed or aggregate data.
+Use a maximum of 3 decimal places. If more exist, round.
 If the independent variable is of continuous nature (like years), use line graph.
 """)
     
     return system_message, user_message
 
-
-def story_curation_prompt(profile: DatasetProfile, story_title: str, 
-                         visualization_titles: List[str]) -> tuple[SystemMessage, HumanMessage]:
-    """Generate story curation prompts for generic storytelling."""
+def chart_analysis_generation_prompt(title, caption, figure) -> tuple[SystemMessage, HumanMessage]:
+    """Generate chart analysis prompts based on data used in visualization."""
     
-    # Build context about the dataset
-    dataset_context = f"{profile.name} dataset with {profile.rows:,} rows and {profile.columns} columns"
-    
+    # Parse data points from figure
+    data_points = []
+    for trace in figure.data:
+        trace_dict = trace.to_plotly_json()
+        data_points.append(trace_dict)
+    dp_textified = "\n".join(str(item) for item in data_points)
     # System message
-    system_message = SystemMessage(content="""You are a concise data storytelling expert for automated analysis.
-Role: Create brief, impactful narratives connecting visualizations for any dataset.
-
-Constraints:
-- Maximum 25 words per visualization insight
-- Maximum 35 words per introduction/conclusion  
-- Focus only on key patterns and trends found in the data
-- Use precise, data-driven language
-- Be domain-agnostic - work with any data type
-- Self-rate conciseness (7-10 expected)
-
-Output: JSON with length-validated fields only.""")
+    system_message = SystemMessage(content="""You are a data analysis expert specializing in chart interpretation.
+Role: Generate concise, insightful captions explaining what a chart reveals about the data.""")
     
     # User message
-    viz_list = "\n".join([f"{i+1}. {title}" for i, title in enumerate(visualization_titles)])
     
-    user_message = HumanMessage(content=f"""Story: {story_title}
-Dataset: {dataset_context}
+    user_message = HumanMessage(content=f"""You are an expert data analyst. You should write a one-paragraph analysis of a chart by analyzing its data. Since you only get one paragraph, only the most insightful information should be included.
+
+Chart Title: {title}
+
+Chart Caption: {caption}
+
+Chart Data to Analyze: {dp_textified}""")
+    
+    return system_message, user_message
+
+def story_curation_prompt(story_title: str, 
+                         visualization_titles: List[str], visualization_analyses: List[str]) -> tuple[SystemMessage, HumanMessage]:
+    """Generate story curation prompts for generic storytelling."""
+    
+    # System message
+    system_message = SystemMessage(content="""You are a data storytelling expert at a top media company.
+Role: Create impactful narratives by connecting visualizations into a coherent story.
+
+Constraints:
+- Use precise, data-driven language
+- One paragraph conclusion
+
+Output: JSON format""")
+    
+    # User message
+    vis_list = "\n".join([f"{i+1}. Visualization Title: '{title}', visualization_narrative: '{analysis}'" for i, (title, analysis) in enumerate(zip(visualization_titles, visualization_analyses))])
+
+    user_message = HumanMessage(content=f"""Story Title: {story_title}
 
 Visualizations:
-{viz_list}
+{vis_list}
 
-Task: Generate concise narrative connecting these visualizations.
+Task: Generate an impactful narrative by connecting these visualizations into a coherent story and write an insightful conclusion that covers the most significant insights from the visualizations.
+
 Requirements:
-- Explain what each visualization reveals about the data patterns
-- Connect insights across visualizations
-- Highlight the most significant findings discovered
-- Target total narrative under 200 words
-- Be specific to the actual dataset being analyzed
+- Do not alter the visualization_narratives' meaning, you should only make linguistic changes for coherence between visualizations. Examples of linguistic changes include linking phrases and transitions.
+- Connect insights across visualizations.
 
 Focus on data-driven insights rather than domain assumptions - let the data tell its own story.""")
     

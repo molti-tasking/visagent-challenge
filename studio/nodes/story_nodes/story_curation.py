@@ -6,13 +6,10 @@ from utils.dataset_profiler import auto_profile_dataset
 from utils.generic_prompts import story_curation_prompt
 
 
-def story_curation_node(story_idea: StoryIdea, visualizations: list[Visualization]) -> Story:
+def story_curation_node(story_idea: StoryIdea, visualizations: list[tuple[Visualization, str]]) -> Story:
 
-    # Filter out any failed visualizations (this should be empty with the bug fix)
-    valid_visualizations = [v for v in visualizations if v is not None]
-    
-    if not valid_visualizations:
-        # Return empty story if no valid visualizations
+    # Return empty story if no valid visualizations
+    if not visualizations:
         return Story(
             title=story_idea.title,
             parts=[],
@@ -34,82 +31,52 @@ def story_curation_node(story_idea: StoryIdea, visualizations: list[Visualizatio
         })()
     
     # Extract visualization titles for the generic prompt
-    visualization_titles = [v.title for v in valid_visualizations]
+    visualization_titles = [v[0].title for v in visualizations]
     
+    # Extract visualization analyses for the generic prompt
+    visualization_analyses = [v[1] for v in visualizations]
+
     # Generate prompts using generic prompt templates based on dataset profile
     system_message, user_message = story_curation_prompt(
-        profile, 
         story_idea.title, 
-        visualization_titles
+        visualization_titles,
+        visualization_analyses
     )
 
     # Get narrative using concise LLM configuration
     try:
-        narrative = get_concise_llm(
+        narrative: ConciseStoryNarrative = get_concise_llm(
             node_name="story_curation", 
             text_type="narrative", 
-            max_words=200
+            max_words=1000
         ).with_structured_output(ConciseStoryNarrative).invoke([
             system_message, user_message
         ])
         
-        # Validate the generated narrative
-        validator = ConcisenessValidator()
-        validation_results = validator.validate_structured_output(
-            narrative.model_dump(), 
-            "story_curation",
-            {
-                'introduction': 35,
-                'conclusion': 35,
-                'intro_text': 25,
-                'key_insight': 20
-            }
-        )
-        
-        # Log validation results
-        for field, result in validation_results.items():
-            if isinstance(result, dict) and not result.get('is_valid', True):
-                print(f"WARNING: {field} - {result['message']}")
-            else:
-                print(f"Valid field: {field}")
-
-        
     except Exception as e:
         print(f"Error with concise narrative generation: {e}")
         # Fallback to basic narrative structure
-        narrative = type('obj', (object,), {
-            'introduction': f"Analysis of {story_idea.title} reveals key insights.",
-            'visualization_narratives': [
-                type('obj', (object,), {
-                    'intro_text': f"Chart {i+1} shows {v.title.lower()}.",
-                    'key_insight': "Key patterns emerge from the data."
-                })() for i, v in enumerate(valid_visualizations)
+        narrative: ConciseStoryNarrative = type("obj", (object,), {
+            "visualization_narratives": [
+                type("obj", (object,), {
+                    "visualization_narrative": f"Chart {i+1} shows {v[0].title.lower()}."
+                })() for i, v in enumerate(visualizations)
             ],
-            'conclusion': "These findings provide valuable insights."
+            "conclusion": "These findings provide valuable insights."
         })()
     
     # Create story parts with generated narrative
     story_parts = []
-    for i, visualization in enumerate(valid_visualizations):
-        if hasattr(narrative, 'visualization_narratives') and i < len(narrative.visualization_narratives):
-            viz_narrative = narrative.visualization_narratives[i]
-            if hasattr(viz_narrative, 'intro_text') and hasattr(viz_narrative, 'key_insight'):
-                intro_text = f"{viz_narrative.intro_text} {viz_narrative.key_insight}"
-            else:
-                intro_text = f"This visualization explores {visualization.title.lower()}, revealing insights about {story_idea.title.lower()}."
-        else:
-            # Fallback for missing narratives
-            intro_text = f"This visualization shows {visualization.title.lower()} related to {story_idea.title.lower()}."
-        
+    for i, visualization in enumerate(visualizations):
         story_parts.append(
             StoryPart(
-                intro_text=intro_text,
-                visualization=visualization,
+                intro_text=narrative.visualization_narratives[i].visualization_narrative,
+                visualization=visualization[0],
             )
         )
     
     return Story(
         title=story_idea.title,
         parts=story_parts,
-        conclusion=narrative.conclusion if hasattr(narrative, 'conclusion') else f"Analysis of {story_idea.title} provides valuable insights.",
+        conclusion=narrative.conclusion,
     )
