@@ -176,12 +176,12 @@ def story_worker(story_idea: StoryIdea, story_q) -> None:
     for p in visualization_processes:
         p.start()
 
-    visualizations_or_visualization_errors: list[tuple[Visualization, str, dict[str, Any]] | VisualizationError] = []
+    visualizations_or_visualization_errors: list[tuple[Visualization, str, dict[str, Any]] | tuple[VisualizationError, dict[str, Any]]] = []
     aggregated_viz_metrics = {'llm_calls': 0, 'llm_details': []}
     
     for _ in range(NUM_VISUALIZATIONS_IDEAS):
         result_with_analysis_and_metrics = visualization_q.get()
-        if isinstance(result_with_analysis_and_metrics, tuple):
+        if isinstance(result_with_analysis_and_metrics[0], Visualization):
             result, visualization_analysis, metrics = result_with_analysis_and_metrics
             visualizations_or_visualization_errors.append((result, visualization_analysis))
             # Aggregate metrics from visualization workers
@@ -197,7 +197,7 @@ def story_worker(story_idea: StoryIdea, story_q) -> None:
     visualizations = [  
         item
         for item in visualizations_or_visualization_errors
-        if isinstance(item, tuple)
+        if isinstance(item[0], Visualization)
     ]
 
     # Curate finalized story section using visualizations

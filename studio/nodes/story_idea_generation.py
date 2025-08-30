@@ -47,8 +47,6 @@ def story_idea_generation_node(num_stories_ideas: int) -> list[StoryIdea]:
         ).with_structured_output(StoriesIdeasContainer).invoke([
             system_message, user_message
         ])
-
-        print(f"Generated stories: {stories_ideas_container.stories_ideas}")
         
         # Validate story titles for conciseness
         validator = ConcisenessValidator()
