@@ -48,7 +48,7 @@ class MetricsTrackingLLMWrapper:
                     # Track the LLM call with actual token counts
                     self.collector.track_llm_call(
                         node_name=self.node_name,
-                        model=getattr(cb, 'model_name', getattr(self.llm, 'model_name', 'gpt-4o')),
+                        model=getattr(cb, 'model_name', getattr(self.llm, 'model_name', 'gpt-5')),
                         tokens={
                             'prompt': cb.prompt_tokens,
                             'completion': cb.completion_tokens
@@ -109,7 +109,7 @@ def get_llm(node_name: str = "unknown", **kw: Any) -> AzureChatOpenAI | FakeList
         llm = AzureChatOpenAI(
             azure_endpoint=os.environ["AZURE_OPENAI_ENDPOINT"],
             api_key       =os.environ["AZURE_OPENAI_API_KEY"],
-            deployment_name=os.getenv("AZURE_OPENAI_DEPLOYMENT", "gpt-4o"), # For submission, the default value is always gpt-4o, but you can choose from o1, o3 and o4-mini too.
+            deployment_name=os.getenv("AZURE_OPENAI_DEPLOYMENT", "gpt-5"), # For submission, the default value is always gpt-5, but you can choose from o1, o3 and o4-mini too.
             api_version   =os.getenv("AZURE_OPENAI_API_VERSION", "2025-01-01-preview"),
             **kw,
         )
@@ -118,7 +118,7 @@ def get_llm(node_name: str = "unknown", **kw: Any) -> AzureChatOpenAI | FakeList
     else:
         llm = ChatOpenAI(
             api_key =os.getenv("OPENAI_API_KEY"),
-            model_name=os.getenv("OPENAI_MODEL", "gpt-4o"),
+            model_name=os.getenv("OPENAI_MODEL", "gpt-5"),
             **kw,
         )
     
@@ -203,7 +203,7 @@ def get_concise_llm(node_name: str = "concise", text_type: str = "narrative", ma
         llm = AzureChatOpenAI(
             azure_endpoint=os.environ["AZURE_OPENAI_ENDPOINT"],
             api_key=os.environ["AZURE_OPENAI_API_KEY"],
-            deployment_name=os.getenv("AZURE_OPENAI_DEPLOYMENT", "gpt-4o"),
+            deployment_name=os.getenv("AZURE_OPENAI_DEPLOYMENT", "gpt-5"),
             api_version=os.getenv("AZURE_OPENAI_API_VERSION", "2025-01-01-preview"),
             **params,
         )
@@ -212,7 +212,7 @@ def get_concise_llm(node_name: str = "concise", text_type: str = "narrative", ma
     else:
         llm = ChatOpenAI(
             api_key=os.getenv("OPENAI_API_KEY"),
-            model_name=os.getenv("OPENAI_MODEL", "gpt-4o"),
+            model_name=os.getenv("OPENAI_MODEL", "gpt-5"),
             **params,
         )
     
