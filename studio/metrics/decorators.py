@@ -35,7 +35,7 @@ def track_llm_usage(node_name: str, temperature: float = 0.0, max_tokens: int = 
                         # Track the LLM call with actual token counts
                         collector.track_llm_call(
                             node_name=node_name,
-                            model=getattr(cb, 'model_name', 'gpt-4o'),
+                            model=getattr(cb, 'model_name', 'gpt-5'),
                             tokens={
                                 'prompt': cb.prompt_tokens,
                                 'completion': cb.completion_tokens
@@ -52,7 +52,7 @@ def track_llm_usage(node_name: str, temperature: float = 0.0, max_tokens: int = 
                     
                     collector.track_llm_call(
                         node_name=node_name,
-                        model="gpt-4o",
+                        model="gpt-5",
                         tokens={'prompt': 0, 'completion': 0},
                         duration=duration,
                         temperature=temperature,
@@ -68,7 +68,7 @@ def track_llm_usage(node_name: str, temperature: float = 0.0, max_tokens: int = 
                 
                 collector.track_llm_call(
                     node_name=node_name,
-                    model=os.getenv("AZURE_OPENAI_DEPLOYMENT", "gpt-4o"),
+                    model=os.getenv("AZURE_OPENAI_DEPLOYMENT", "gpt-5"),
                     tokens={'prompt': estimated_tokens // 2, 'completion': estimated_tokens // 2},
                     duration=duration,
                     temperature=temperature,

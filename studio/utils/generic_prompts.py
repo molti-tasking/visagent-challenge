@@ -38,10 +38,10 @@ def story_ideas_prompt(profile: DatasetProfile, num_stories: int) -> tuple[Syste
 Role: Generate focused research questions about patterns and insights in datasets.
 
 Constraints:
-- Each story title must be under 10 words
-- Stories must be answerable with available data columns
-- Focus on data-driven insights, patterns, and trends
-- Be domain-agnostic - work with any dataset type
+- Each story title must be under 10 words.
+- Stories must be answerable with available data columns.
+- Focus on data-driven insights, patterns, and trends.
+- Be domain-agnostic - work with any dataset type.
 
 Output: JSON with concise, implementable story titles only.""")
     
@@ -59,11 +59,11 @@ Task: Generate {num_stories} distinct data story ideas for this dataset.
 Focus Areas: {focus_suggestions}
 
 Requirements:
-- Stories must be answerable with the available columns listed above
-- Each title under 10 words
-- Focus on patterns, trends, relationships discoverable in the data
-- Be specific to the data structure and types discovered
-- Ensure diverse analytical approaches
+- Stories must be answerable with the available columns listed above.
+- Each title under 10 words.
+- Focus on patterns, trends, relationships discoverable in the data.
+- Be specific to the data structure and types discovered.
+- Ensure diverse analytical approaches.
 
 Generate focused, actionable story titles for this specific dataset.""")
     
@@ -95,11 +95,11 @@ def visualization_ideas_prompt(profile: DatasetProfile, story_title: str, num_vi
 Role: Design complementary visualizations that tell a data story efficiently.
 
 Constraints:
-- Titles under 8 words
-- Descriptions under 15 words  
-- Use standard chart types (line, bar, scatter, heatmap, box plot, bubble charts, parallel coordinates)
-- Must be implementable with Plotly
-- Only use columns that actually exist in the dataset
+- Titles under 8 words.
+- Descriptions under 15 words.
+- Use standard chart types limited to line charts, bar charts, scatter plots, pie charts, heatmaps, bubble charts. The choice of chart types should be appropriate for the data types used.
+- Must be implementable with Plotly.
+- Only use columns that actually exist in the dataset.
 
 Output: JSON with concise, implementable visualization specs only.""")
     
@@ -125,10 +125,10 @@ Visualization Types to Consider:
 {chr(10).join(f"- {suggestion}" for suggestion in viz_suggestions)}
 
 Requirements:
-- Each visualization should answer one specific question about the story topic
-- Only use columns that exist in the dataset (listed above)
-- Choose appropriate chart types for the data types involved
-- Build complementary views that together tell the complete story""")
+- Each visualization should answer one specific question about the story topic.
+- Only use columns that exist in the dataset (listed above).
+- Use standard chart types limited to line charts, bar charts, scatter plots, pie charts, heatmaps, bubble charts. The choice of chart types should be appropriate for the data types used.
+- Build complementary views that together tell the complete story.""")
     
     return system_message, user_message
 
@@ -193,21 +193,20 @@ Fonts
 - Font: Arial, sans-serif.
 - Title text size must be 20
 - Text size must be at least 14
-- Center title horizontally at the top.
+- Center title horizontally at the top. Exception: for pie charts you must position the title at the top-left.
 Colors
 - Font color must be black
-- Use this specific color palette: ["#FBB4AE","#B3CDE3","#CCEBC5","#DECBE4","#FED9A6","#FFFFCC","#E5D8BD","#FDDAEC","#F2F2F2"].
-- Solid colors, no borders around bars/markers. 
-- For bar charts with similar colors, use patterns from this exact list only: ['/', '\\', 'x', '-', '|', '+', '.']
-- IMPORTANT: marker.pattern.shape must be a single string from the above list, not a concatenated string or list
+- Use this specific color palette: ["#FBB4AE","#B3CDE3","#CCEBC5","#DECBE4","#FED9A6","#FFFFCC","#E5D8BD","#FDDAEC","#F2F2F2"]. You must use different colours for different categories/series.
+- Solid colors, no borders around bars/markers.
 - Opacity = 1 (fully solid). Exception: scatterplots must use opacity=0.7.
 Legend
 - Place legend below the chart, centered, in horizontal orientation.
 - No border.
 Bar Chart Only Specifics:
 - Descending order for bars (highest value at top/left).
-- If using pattern shapes, apply them correctly: marker_pattern_shape='/' (not marker.pattern.shape)
-- Each trace can have only ONE pattern shape from: ['/', '\\', 'x', '-', '|', '+', '.']
+- Use a stacked bar chart when categories share the same overall scale to compare both their total size and the contribution of sub-groups within them.
+Pie Chart Only Specifics:
+- Use a pie chart only when showing parts of a whole, with few categories, and the proportions add up to 100%.
 Write code to rotate horizontal axis ticks by 30 degrees if horizontal axis label text exceeds 10 characters.
 Limit the number of legend categories to no more than 10 to maintain readability. Pick top 10 categories by frequency if needed or aggregate data.
 Use a maximum of 3 decimal places. If more exist, round.
