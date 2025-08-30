@@ -12,15 +12,14 @@
   <div class="story-parts space-y-8">
     {% for story_part in story.parts %}
     <div class="story-part">
-      {# Intro text with professional typography #}
+      {# Include visualization component - preserves exact Plotly integration #}
+      {% include 'components/visualization.html' with context %}
+      {# Introductory text with professional typography #}
       <div class="intro-text mb-6">
         <p class="text-lg text-gray-700 leading-relaxed">
           {{ story_part.intro_text }}
         </p>
       </div>
-
-      {# Include visualization component - preserves exact Plotly integration #}
-      {% include 'components/visualization.html' with context %}
     </div>
     {% endfor %}
   </div>
