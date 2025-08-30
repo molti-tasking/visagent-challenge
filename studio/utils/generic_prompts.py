@@ -230,7 +230,7 @@ Role: Generate concise, insightful captions explaining what a chart reveals abou
     
     # User message
     
-    user_message = HumanMessage(content=f"""You are an expert data analyst. You should write a one-paragraph analysis of a chart by analyzing its data. Since you only get one paragraph, only the most insightful information should be included.
+    user_message = HumanMessage(content=f"""You are an expert data analyst. You should write a one-paragraph analysis of a chart by analyzing its data. Since you only get one paragraph, only the most insightful information should be included. Do not refer to colors or styles in the chart, only the data itself.
 
 Chart Title: {title}
 
@@ -245,7 +245,7 @@ def story_curation_prompt(story_title: str,
     """Generate story curation prompts for generic storytelling."""
     
     # System message
-    system_message = SystemMessage(content="""You are a data storytelling expert at a top media company.
+    system_message = SystemMessage(content="""You are an expert data storytelling editor at a top media company.
 Role: Create impactful narratives by connecting visualizations into a coherent story.
 
 Constraints:
@@ -262,11 +262,12 @@ Output: JSON format""")
 Visualizations:
 {vis_list}
 
-Task: Generate an impactful narrative by connecting these visualizations into a coherent story and write an insightful conclusion that covers the most significant insights from the visualizations.
+Task: 
+- Generate an impactful narrative by connecting these visualizations into a coherent story with smoother flow and natural transitions. You need to achieve this by editing the provided visualization_narratives without altering their meaning, using subtle transitions to connect them.
+- Write an insightful conclusion that covers the most significant insights from the visualizations.
 
 Requirements:
-- Do not alter the visualization_narratives' meaning, you should only make linguistic changes for coherence between visualizations. Examples of linguistic changes include linking phrases and transitions.
-- Connect insights across visualizations.
+- Do not alter the visualization_narratives meanings, you should only make linguistic changes for coherence between visualizations. Examples of linguistic changes include linking phrases and transitions (example: First, second, third).
 
 Focus on data-driven insights rather than domain assumptions - let the data tell its own story.""")
     

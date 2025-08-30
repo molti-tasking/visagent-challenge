@@ -109,7 +109,7 @@ def get_llm(node_name: str = "unknown", **kw: Any) -> AzureChatOpenAI | FakeList
         llm = AzureChatOpenAI(
             azure_endpoint=os.environ["AZURE_OPENAI_ENDPOINT"],
             api_key       =os.environ["AZURE_OPENAI_API_KEY"],
-            deployment_name=os.getenv("AZURE_OPENAI_DEPLOYMENT", "gpt-5"), # For submission, the default value is always gpt-5, but you can choose from o1, o3 and o4-mini too.
+            deployment_name=os.getenv("AZURE_OPENAI_DEPLOYMENT", "gpt-5"), # For submission, the default value is always gpt-4o, but you can choose from o1, o3 and o4-mini too.
             api_version   =os.getenv("AZURE_OPENAI_API_VERSION", "2025-01-01-preview"),
             **kw,
         )

@@ -96,7 +96,7 @@ def collect_worker_metrics() -> Dict[str, Any]:
 
 def generate_analysis_from_visualization(visualization: Visualization) -> str:
     """Generate insightful analysis text based on the visualization content."""
-    # TODO: MOVE OUT TO A DEDICATED NODE, ADD DATA POINTS THRESHOLD AND IMPLEMENT HEURISTICS FOR ANALYSIS, ADD TRY CATCH, METRICS TRACKING, ETC.
+    # TODO: MOVE OUT TO A DEDICATED NODE, ADD DATA POINTS THRESHOLD AND IMPLEMENT HEURISTICS FOR ANALYSIS, ADD TRY CATCH ETC.
     system_message, user_message = chart_analysis_generation_prompt(
         visualization.title, 
         visualization.caption, 
@@ -107,7 +107,7 @@ def generate_analysis_from_visualization(visualization: Visualization) -> str:
     model = get_concise_llm(
         node_name="chart_analysis_generation", 
         text_type="analysis",  # Moderate token limit and temperature for analysis
-        max_words=150  # Allow sufficient words for meaningful analysis
+        max_words=300  # Allow sufficient words for meaningful analysis
     )
 
     return model.invoke([system_message, user_message]).content
