@@ -141,6 +141,7 @@ def build_html(stories: list[Story], original_story_count: int = None) -> str:
             context['efficiency_metrics'] = efficiency_metrics
             context['node_stats'] = node_stats
             context['stories_in_report'] = stories_in_report
+            context['llm_metrics'] = llm_metrics  # Add llm_metrics for charts
         
         # Render template
         return template.render(context)

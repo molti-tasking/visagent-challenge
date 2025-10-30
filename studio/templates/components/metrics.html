@@ -138,13 +138,13 @@
       </div>
     </div>
 
-    <!-- LLM Node Breakdown -->
+    <!-- LLM Node Breakdown (Original Table) -->
     {% if node_stats %}
-    <div class="mt-6 pt-6 border-t border-gray-200">
-      <h3 class="text-lg font-medium text-gray-900 mb-4">
-        🔍 Processing Breakdown
-      </h3>
-      <div class="bg-gray-50 rounded-lg p-4">
+    <div class="my-6">
+      <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
+        <h3 class="text-lg font-medium text-gray-900 mb-4">
+          🔍 Processing Breakdown
+        </h3>
         <div class="space-y-3">
           {% for node_name, stats in node_stats.items() %}
           <div class="flex justify-between items-center py-2">
@@ -168,6 +168,205 @@
         </div>
       </div>
     </div>
+    {% endif %}
+
+    <!-- Performance Charts Section -->
+    {% if llm_metrics %}
+    <div class="my-6">
+      <!-- Timeline Chart -->
+
+      <div class="bg-gray-50 rounded-lg p-4 border border-gray-200 mb-6">
+        <h4
+          class="text-lg font-medium text-gray-900 mb-4 flex items-center gap-2"
+        >
+          <span>⏱️</span>
+          <span>Processing Timeline - Parallel Agent Execution</span>
+        </h4>
+        <div id="timeline-chart" class="min-h-[400px]"></div>
+        <div id="timeline-legend" class="flex flex-wrap gap-4 mt-4"></div>
+      </div>
+
+      <!-- Charts Grid: Token Usage and Model Distribution -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+        <!-- Token Usage Chart -->
+        <div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
+          <h4
+            class="text-lg font-medium text-gray-900 mb-4 flex items-center gap-2"
+          >
+            <span>🔧</span>
+            <span>Token Usage by Agent Type</span>
+          </h4>
+          <div id="token-chart" class="min-h-[350px]"></div>
+        </div>
+
+        <!-- Model Usage Chart -->
+        <div class="bg-gray-50 rounded-lg p-4 border border-gray-200">
+          <h4
+            class="text-lg font-medium text-gray-900 mb-4 flex items-center gap-2"
+          >
+            <span>🧠</span>
+            <span>Model Usage Distribution</span>
+          </h4>
+          <div id="model-chart" class="min-h-[350px]"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chart JavaScript -->
+    <script>
+      // Metrics data from template
+      const metricsData = {{ llm_metrics | tojson | safe }};
+
+      // Agent colors and labels
+      const agentColors = {
+        'story_idea_generation_ideas': '#F0BE5E',
+        'visualization_idea_generation_ideas': '#9EC2C9',
+        'story_curation': '#F0BE5E',
+        'chart_code_generation_code': '#9EC2C9',
+        'chart_analysis_generation_analysis': '#9EC2C9',
+        'report_curation_evaluation': '#DDC6E1'
+      };
+
+      const agentLabels = {
+        'story_idea_generation_ideas': 'Story Ideas',
+        'visualization_idea_generation_ideas': 'Vis Ideas',
+        'story_curation': 'Story Curation',
+        'chart_code_generation_code': 'Code Generation',
+        'chart_analysis_generation_analysis': 'Chart Analysis',
+        'report_curation_evaluation': 'Report Curation'
+      };
+
+      // Create timeline chart
+      function createTimelineChart() {
+        if (!metricsData || metricsData.length === 0) return;
+
+        const startTime = new Date(metricsData[0].timestamp).getTime();
+        const traces = [];
+        const nodeNames = [...new Set(metricsData.map(m => m.node_name))];
+
+        nodeNames.forEach(nodeName => {
+          const nodeMetrics = metricsData.filter(m => m.node_name === nodeName);
+          const x = [], y = [], text = [];
+
+          nodeMetrics.forEach(m => {
+            const start = (new Date(m.timestamp).getTime() - startTime) / 1000;
+            const end = start + m.duration_seconds;
+            x.push(start, end, null);
+            y.push(nodeName, nodeName, null);
+            text.push(
+              `${agentLabels[nodeName] || nodeName}<br>Start: ${start.toFixed(1)}s<br>Duration: ${m.duration_seconds.toFixed(1)}s<br>Tokens: ${m.total_tokens}`,
+              `${agentLabels[nodeName] || nodeName}<br>End: ${end.toFixed(1)}s`,
+              null
+            );
+          });
+
+          traces.push({
+            x, y,
+            mode: 'lines',
+            line: { width: 20, color: agentColors[nodeName] || '#999' },
+            name: agentLabels[nodeName] || nodeName,
+            text, hoverinfo: 'text'
+          });
+        });
+
+        Plotly.newPlot('timeline-chart', traces, {
+          height: 450,
+          margin: { l: 200, r: 50, t: 20, b: 50 },
+          xaxis: { title: 'Time (seconds)', gridcolor: '#e0e0e0' },
+          yaxis: { title: '', gridcolor: '#e0e0e0' },
+          hovermode: 'closest',
+          showlegend: false,
+          plot_bgcolor: '#fafafa'
+        }, {responsive: true, displayModeBar: false});
+
+        // Add legend
+        const legend = document.getElementById('timeline-legend');
+        Object.entries(agentLabels).forEach(([key, label]) => {
+          if (nodeNames.includes(key)) {
+            const item = document.createElement('div');
+            item.className = 'flex items-center gap-2';
+            item.innerHTML = `
+              <div class="w-5 h-5 rounded" style="background-color: ${agentColors[key]}"></div>
+              <span class="text-sm text-gray-700">${label}</span>
+            `;
+            legend.appendChild(item);
+          }
+        });
+      }
+
+      // Create token usage chart
+      function createTokenChart() {
+        if (!metricsData || metricsData.length === 0) return;
+
+        const tokensByAgent = {};
+        metricsData.forEach(m => {
+          tokensByAgent[m.node_name] = (tokensByAgent[m.node_name] || 0) + m.total_tokens;
+        });
+
+        Plotly.newPlot('token-chart', [{
+          labels: Object.keys(tokensByAgent).map(k => agentLabels[k] || k),
+          values: Object.values(tokensByAgent),
+          type: 'pie',
+          marker: { colors: Object.keys(tokensByAgent).map(k => agentColors[k] || '#999') },
+          textinfo: 'label+percent',
+          hovertemplate: '<b>%{label}</b><br>%{value:,} tokens<br>%{percent}<extra></extra>'
+        }], {
+          height: 350,
+          showlegend: true,
+          legend: { orientation: 'h', y: -0.15 }
+        }, {responsive: true, displayModeBar: false});
+      }
+
+      // Create model usage chart
+      function createModelChart() {
+        if (!metricsData || metricsData.length === 0) return;
+
+        const modelUsage = {}, modelTokens = {};
+        metricsData.forEach(m => {
+          modelUsage[m.model] = (modelUsage[m.model] || 0) + 1;
+          modelTokens[m.model] = (modelTokens[m.model] || 0) + m.total_tokens;
+        });
+
+        Plotly.newPlot('model-chart', [
+          {
+            x: Object.keys(modelUsage),
+            y: Object.values(modelUsage),
+            name: 'Calls',
+            type: 'bar',
+            marker: { color: '#667eea' }
+          },
+          {
+            x: Object.keys(modelTokens),
+            y: Object.values(modelTokens),
+            name: 'Tokens',
+            type: 'bar',
+            yaxis: 'y2',
+            marker: { color: '#764ba2' }
+          }
+        ], {
+          height: 350,
+          xaxis: { title: 'Model' },
+          yaxis: { title: 'Calls', side: 'left' },
+          yaxis2: { title: 'Tokens', overlaying: 'y', side: 'right' },
+          barmode: 'group',
+          legend: { orientation: 'h', y: -0.2 }
+        }, {responsive: true, displayModeBar: false});
+      }
+
+
+      // Initialize all charts when page loads
+      document.addEventListener('DOMContentLoaded', function() {
+        // Wait a bit to ensure Plotly is loaded
+        setTimeout(() => {
+          if (typeof Plotly !== 'undefined') {
+            createTimelineChart();
+            createTokenChart();
+            createModelChart();
+
+          }
+        }, 100);
+      });
+    </script>
     {% endif %}
   </div>
 </div>
